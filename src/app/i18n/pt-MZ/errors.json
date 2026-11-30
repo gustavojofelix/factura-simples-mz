@@ -73,7 +73,7 @@
     "invalidCredentials": "Email ou palavra-passe incorretos",
     "emailNotConfirmed": "Email não confirmado. Verifique a sua caixa de entrada.",
     "userRegistered": "Este email já está registado",
-    "passwordTooShort": "A palavra-passe deve ter pelo menos 6 caracteres",
+    "passwordTooShort": "A palavra-passe deve ter pelo menos 8 caracteres",
     "invalidEmail": "Endereço de email inválido",
     "rateLimit": "Demasiadas tentativas. Tente novamente mais tarde.",
     "samePassword": "A nova palavra-passe deve ser diferente da anterior",

@@ -12,14 +12,45 @@ serve(async (req) => {
   }
 
   try {
-    // Only callable by authenticated admins (verified by caller's JWT in RLS)
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
       { auth: { persistSession: false } }
     )
 
+    // Só administradores da plataforma. A chave anónima passa no verify_jwt,
+    // por isso o papel de quem chama é verificado aqui.
+    const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+    const { data: callerData, error: callerError } = jwt
+      ? await supabaseAdmin.auth.getUser(jwt)
+      : { data: null, error: new Error('missing token') }
+    const caller = callerData?.user
+    if (callerError || !caller) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Sessão inválida. Entre novamente no sistema.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+      )
+    }
+    const { data: callerProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', caller.id)
+      .maybeSingle()
+    if (callerProfile?.role !== 'admin') {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Apenas administradores da plataforma podem criar utilizadores.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+      )
+    }
+
     const { email, password, full_name, phone, status } = await req.json()
+
+    if (typeof email !== 'string' || typeof password !== 'string' || typeof full_name !== 'string') {
+      return new Response(
+        JSON.stringify({ success: false, error: 'email, password e full_name são obrigatórios.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      )
+    }
 
     if (!email || !password || !full_name) {
       return new Response(
@@ -31,9 +62,9 @@ serve(async (req) => {
     const cleanEmail = email.trim().toLowerCase()
 
     // Validate password strength server-side
-    if (password.length < 6) {
+    if (password.length < 8) {
       return new Response(
-        JSON.stringify({ success: false, error: 'A palavra-passe deve ter pelo menos 6 caracteres.' }),
+        JSON.stringify({ success: false, error: 'A palavra-passe deve ter pelo menos 8 caracteres.' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       )
     }
@@ -80,7 +111,7 @@ serve(async (req) => {
         full_name: full_name.trim(),
         email: cleanEmail,
         phone: phone || null,
-        status: status || 'active',
+        status: ['active', 'suspended', 'trial'].includes(status) ? status : 'active',
         role: 'user'
       }, { onConflict: 'id' })
 

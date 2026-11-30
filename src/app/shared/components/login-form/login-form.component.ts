@@ -1,4 +1,4 @@
-import { Component, signal, OnInit } from '@angular/core';
+import { Component, signal, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
@@ -13,6 +13,8 @@ import { AccountService } from '../../../core/services/account.service';
 import { t } from '../../../core/i18n/i18n';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { GoogleSignInButtonComponent } from '../google-sign-in-button/google-sign-in-button.component';
+import { TurnstileComponent } from '../turnstile/turnstile.component';
+import { EmailCodeStepComponent } from '../email-code-step/email-code-step.component';
 
 @Component({
   selector: 'app-login-form',
@@ -28,7 +30,9 @@ import { GoogleSignInButtonComponent } from '../google-sign-in-button/google-sig
     MatProgressSpinnerModule,
     MatSnackBarModule,
     TranslatePipe,
-    GoogleSignInButtonComponent
+    GoogleSignInButtonComponent,
+    TurnstileComponent,
+    EmailCodeStepComponent
   ],
   templateUrl: './login-form.component.html',
   styleUrls: ['./login-form.component.css']
@@ -36,7 +40,10 @@ import { GoogleSignInButtonComponent } from '../google-sign-in-button/google-sig
 export class LoginFormComponent implements OnInit {
   loginForm: FormGroup;
   forgotForm: FormGroup;
-  mode = signal<'login' | 'forgot' | 'forgot_sent'>('login');
+  mode = signal<'login' | 'forgot' | 'forgot_sent' | 'verify'>('login');
+  /** Email por confirmar (login de uma conta que ainda não introduziu o código). */
+  pendingEmail = signal('');
+  @ViewChild(TurnstileComponent) captcha?: TurnstileComponent;
   sentEmail = signal<string>('');
   isLoading = signal(false);
   hidePassword = signal(true);
@@ -45,7 +52,7 @@ export class LoginFormComponent implements OnInit {
     return this.authService.googleSignInAvailable;
   }
 
-  setMode(newMode: 'login' | 'forgot' | 'forgot_sent') {
+  setMode(newMode: 'login' | 'forgot' | 'forgot_sent' | 'verify') {
     this.mode.set(newMode);
   }
 
@@ -87,28 +94,37 @@ export class LoginFormComponent implements OnInit {
     this.isLoading.set(true);
 
     const { email, password } = this.loginForm.value;
-    const result = await this.authService.signIn(email, password);
+    const captchaToken = await this.captcha?.getToken();
+    const result = await this.authService.signIn(email, password, captchaToken);
+    this.captcha?.reset();
 
     this.isLoading.set(false);
 
     if (result.success) {
-      this.snackBar.open(t('auth.messages.welcomeBack'), t('common.actions.close'), {
-        duration: 3000,
-        panelClass: ['success-snackbar']
-      });
-
-      // Na raiz redirecciona para o subdomínio da conta (ou para a escolha de conta).
-      const target = await this.accountService.resolvePostLoginTarget();
-      if (target.kind === 'external') {
-        window.location.href = target.url;
-      } else {
-        this.router.navigate([target.route]);
-      }
+      await this.enterAccount();
+    } else if (result.needsEmailConfirmation) {
+      // Conta criada mas com o email por confirmar: pede o código.
+      this.pendingEmail.set((email as string).trim());
+      this.mode.set('verify');
     } else {
       this.snackBar.open(result.error || t('auth.messages.signInError'), t('common.actions.close'), {
         duration: 5000,
         panelClass: ['error-snackbar']
       });
+    }
+  }
+
+  /** Sessão iniciada: na raiz redirecciona para o subdomínio da conta (ou para a escolha de conta). */
+  async enterAccount() {
+    this.snackBar.open(t('auth.messages.welcomeBack'), t('common.actions.close'), {
+      duration: 3000,
+      panelClass: ['success-snackbar']
+    });
+    const target = await this.accountService.resolvePostLoginTarget();
+    if (target.kind === 'external') {
+      window.location.href = target.url;
+    } else {
+      this.router.navigate([target.route]);
     }
   }
 
@@ -137,7 +153,9 @@ export class LoginFormComponent implements OnInit {
 
     this.isLoading.set(true);
     const { email } = this.forgotForm.value;
-    const result = await this.authService.resetPassword(email);
+    const captchaToken = await this.captcha?.getToken();
+    const result = await this.authService.resetPassword(email, captchaToken);
+    this.captcha?.reset();
     this.isLoading.set(false);
 
     if (result.success) {

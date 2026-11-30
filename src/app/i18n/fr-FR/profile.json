@@ -8,7 +8,7 @@
   "currentPassword": "Mot de passe actuel",
   "currentPasswordPlaceholder": "Saisissez votre mot de passe actuel",
   "newPassword": "Nouveau mot de passe",
-  "newPasswordPlaceholder": "6 caractères minimum",
+  "newPasswordPlaceholder": "8 caractères minimum",
   "confirmPassword": "Confirmer le nouveau mot de passe",
   "confirmPasswordPlaceholder": "Saisissez-le à nouveau",
   "edit": "Modifier le profil",

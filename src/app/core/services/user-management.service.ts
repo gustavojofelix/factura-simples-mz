@@ -190,8 +190,9 @@ export class UserManagementService {
       }
 
       // 1. O utilizador já existe e já tem acesso a esta empresa?
+      //    (só responde sobre membros desta empresa, e só ao dono/administrador)
       const { data: rpcUserId } = await this.supabase.client
-        .rpc('get_user_id_by_email', { email_query: email });
+        .rpc('company_member_user_id', { p_company_id: companyId, p_email: email });
       let targetUserId: string | null = rpcUserId || null;
 
       if (targetUserId) {

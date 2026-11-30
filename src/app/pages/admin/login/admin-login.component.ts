@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -9,6 +9,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AuthService } from '../../../core/services/auth.service';
+import { TurnstileComponent } from '../../../shared/components/turnstile/turnstile.component';
 
 @Component({
   selector: 'app-admin-login',
@@ -22,7 +23,8 @@ import { AuthService } from '../../../core/services/auth.service';
     MatInputModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    MatSnackBarModule
+    MatSnackBarModule,
+    TurnstileComponent
   ],
   template: `
     <div class="min-h-screen flex flex-col items-center justify-center relative overflow-hidden bg-slate-950 py-12 px-4 sm:px-6 lg:px-8">
@@ -78,6 +80,8 @@ import { AuthService } from '../../../core/services/auth.service';
                 }
               </mat-form-field>
             </div>
+
+            <app-turnstile></app-turnstile>
 
             <!-- Submit Button -->
             <button mat-raised-button type="submit"
@@ -155,6 +159,8 @@ export class AdminLoginComponent {
     });
   }
 
+  @ViewChild(TurnstileComponent) captcha?: TurnstileComponent;
+
   async onSubmit() {
     if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();
@@ -164,7 +170,9 @@ export class AdminLoginComponent {
     this.isLoading.set(true);
 
     const { email, password } = this.loginForm.value;
-    const result = await this.authService.signIn(email, password);
+    const captchaToken = await this.captcha?.getToken();
+    const result = await this.authService.signIn(email, password, captchaToken);
+    this.captcha?.reset();
 
     if (result.success) {
       const cleanEmail = (email || '').trim().toLowerCase();

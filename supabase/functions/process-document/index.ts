@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
 import { type EmailLanguage, type Localized, normalizeLanguage, pick } from "../_shared/i18n.ts";
 
 // Extracção de dados (OCR, Google Vision) de documentos da empresa. Não usa
@@ -12,6 +13,16 @@ const MSG = {
     "en-GB": "Required fields are missing (document, documentType).",
     "fr-FR": "Des champs obligatoires sont manquants (document, documentType).",
   },
+  unauthenticated: {
+    "pt-MZ": "Sessão não autenticada.",
+    "en-GB": "You are not signed in.",
+    "fr-FR": "Session non authentifiée.",
+  },
+  tooLarge: {
+    "pt-MZ": "O documento é demasiado grande.",
+    "en-GB": "The document is too large.",
+    "fr-FR": "Le document est trop volumineux.",
+  },
   failed: {
     "pt-MZ": "Não foi possível processar o documento.",
     "en-GB": "Could not process the document.",
@@ -19,7 +30,14 @@ const MSG = {
   },
 } satisfies Record<string, Localized>;
 
-class RequestError extends Error {}
+class RequestError extends Error {
+  constructor(message: string, public status = 400) {
+    super(message);
+  }
+}
+
+/** ~6 MB de ficheiro em base64: acima disto o OCR não é pedido. */
+const MAX_DOCUMENT_BASE64_LENGTH = 8_500_000;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,8 +67,24 @@ Deno.serve(async (req: Request) => {
     const { document, documentType, mimeType, language } = await req.json();
     lang = normalizeLanguage(language);
 
-    if (!document || !documentType) {
+    // Só utilizadores autenticados (a chave anónima passa no verify_jwt): o OCR
+    // tem custo por pedido.
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const userClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } },
+    );
+    const { data: userData } = await userClient.auth.getUser();
+    if (!userData?.user) {
+      throw new RequestError(pick(MSG.unauthenticated, lang), 401);
+    }
+
+    if (typeof document !== "string" || !document || !documentType) {
       throw new RequestError(pick(MSG.missingFields, lang));
+    }
+    if (document.length > MAX_DOCUMENT_BASE64_LENGTH) {
+      throw new RequestError(pick(MSG.tooLarge, lang), 413);
     }
 
     const extractedData = await extractDataFromDocument(
@@ -74,7 +108,7 @@ Deno.serve(async (req: Request) => {
     return new Response(
       JSON.stringify({ error: message }),
       {
-        status: 500,
+        status: error instanceof RequestError ? error.status : 500,
         headers: {
           ...corsHeaders,
           "Content-Type": "application/json",

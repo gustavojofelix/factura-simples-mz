@@ -54,7 +54,7 @@ export class ResetPasswordComponent implements OnInit {
     private accountService: AccountService
   ) {
     this.resetForm = this.fb.group({
-      password: ['', [Validators.required, Validators.minLength(6)]],
+      password: ['', [Validators.required, Validators.minLength(8)]],
       confirmPassword: ['', [Validators.required]]
     }, { validators: this.passwordMatchValidator });
   }
@@ -139,7 +139,7 @@ export class ResetPasswordComponent implements OnInit {
       return t('auth.validation.requiredShort');
     }
     if (control.hasError('minlength')) {
-      return t('auth.validation.passwordMinShort');
+      return t('auth.validation.minLength', { min: 8 });
     }
     if (field === 'confirmPassword' && this.resetForm.hasError('passwordMismatch')) {
       return t('auth.validation.passwordsMismatch');

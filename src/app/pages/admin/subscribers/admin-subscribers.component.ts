@@ -639,8 +639,8 @@ export class AdminSubscribersComponent implements OnInit {
       this.createError = 'Nome, e-mail e palavra-passe são obrigatórios.';
       return;
     }
-    if (this.newSub.password.length < 6) {
-      this.createError = 'A palavra-passe deve ter pelo menos 6 caracteres.';
+    if (this.newSub.password.length < 8) {
+      this.createError = 'A palavra-passe deve ter pelo menos 8 caracteres.';
       return;
     }
 

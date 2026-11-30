@@ -30,11 +30,8 @@ type Admin = any;
  * Só é enviado ao utilizador dono do JWT do pedido (nunca a um email vindo do
  * corpo), uma única vez, e só para registos recentes.
  */
-async function sendWelcomeEmail(db: Admin, req: Request): Promise<void> {
-  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const { data: userData } = await db.auth.getUser(jwt);
-  const user = userData?.user;
-  // Sem sessão (ex.: confirmação de email activa) o Supabase já envia o seu próprio email.
+// deno-lint-ignore no-explicit-any
+async function sendWelcomeEmail(db: Admin, user: any): Promise<void> {
   if (!user?.email) return;
 
   const ageMs = Date.now() - new Date(user.created_at).getTime();
@@ -88,17 +85,45 @@ serve(async (req) => {
   }
 
   try {
-    const { type, email, fullName, phone, accountSlug } = await req.json();
+    const body = await req.json().catch(() => ({}));
+    const { type, fullName, phone, accountSlug } = body;
 
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!supabaseUrl || !serviceKey) {
+      return json({ success: false, error: "Configuração do servidor em falta." }, 500);
+    }
+    const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+
+    // Só utilizadores autenticados: a chave anónima passa no verify_jwt, e sem
+    // esta verificação qualquer pessoa enchia a caixa de correio da LTS.
+    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+    const { data: userData, error: userError } = jwt
+      ? await db.auth.getUser(jwt)
+      : { data: null, error: new Error("missing token") };
+    const user = userData?.user;
+    if (userError || !user) {
+      return json({ success: false, error: "Unauthenticated" }, 401);
+    }
+
+    const isInvite = type === 'invite';
+    // Num registo, o email é sempre o do próprio utilizador (nunca o do pedido).
+    const email = isInvite ? body.email : user.email;
     if (!isEmail(email)) {
       return json({ success: false, error: "Email is required" }, 400);
     }
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-    const db = supabaseUrl && serviceKey ? createClient(supabaseUrl, serviceKey) : null;
-
-    const isInvite = type === 'invite';
+    // Um aviso por registo: repetir o pedido não volta a enviar e-mails.
+    if (!isInvite) {
+      const { data: already } = await db
+        .from("email_log")
+        .select("id")
+        .eq("kind", "signup_admin")
+        .eq("related_id", String(email).trim().toLowerCase())
+        .eq("status", "sent")
+        .limit(1);
+      if (already && already.length > 0) return json({ success: true, skipped: true });
+    }
     const actionText = isInvite ? 'convidado para a plataforma' : 'registado na plataforma';
     const subject = isInvite
       ? `[Notificação] Novo Utilizador Convidado - ISPC Fácil`
@@ -125,9 +150,9 @@ serve(async (req) => {
       relatedId: String(email).trim().toLowerCase(),
     });
 
-    if (!isInvite && db) {
+    if (!isInvite) {
       try {
-        await sendWelcomeEmail(db, req);
+        await sendWelcomeEmail(db, user);
       } catch (e) {
         console.error("Failed to send welcome email:", e);
       }
@@ -140,6 +165,6 @@ serve(async (req) => {
     return json({ success: true });
   } catch (error) {
     console.error("Failed to send notification email:", error);
-    return json({ success: false, error: (error as Error).message }, 500);
+    return json({ success: false, error: "Internal error" }, 500);
   }
 });

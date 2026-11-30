@@ -135,8 +135,24 @@ serve(async (req) => {
     if (updateError) throw updateError
 
     const client = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } })
-    const { data: signIn, error: signInError } = await client.auth.signInWithPassword({ email, password })
-    if (signInError || !signIn.session) throw signInError || new Error('signIn')
+    let { data: signIn, error: signInError } = await client.auth.signInWithPassword({ email, password })
+    if (signInError || !signIn.session) {
+      // Com o captcha activo na autenticação, o login por palavra-passe feito
+      // aqui (sem browser) é recusado. A sessão obtém-se então por um link de
+      // uso único gerado com a service role, que não passa pelo captcha.
+      console.warn('pos-pair-terminal: login por palavra-passe falhou, a usar link de uso único:', signInError?.message)
+      const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
+      const tokenHash = link?.properties?.hashed_token
+      if (linkError || !tokenHash) throw linkError || signInError || new Error('signIn')
+      // deno-lint-ignore no-explicit-any
+      let verified: any = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' })
+      if (verified.error || !verified.data?.session) {
+        verified = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'email' })
+      }
+      if (verified.error || !verified.data?.session) throw verified.error || new Error('verifyOtp')
+      signIn = verified.data
+      signInError = null
+    }
 
     const { data: company } = await admin.from('companies').select('name').eq('id', terminal.company_id).single()
 

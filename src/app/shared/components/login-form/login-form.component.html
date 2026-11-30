@@ -34,6 +34,8 @@
         </mat-form-field>
       </div>
 
+      <app-turnstile></app-turnstile>
+
       <div class="flex justify-end text-xs -mt-2">
         <a (click)="setMode('forgot')" class="text-orange-400/90 hover:text-orange-350 transition-colors font-semibold cursor-pointer hover:underline">
           {{ 'auth.login.forgotPassword' | t }}
@@ -80,6 +82,8 @@
         </a>
       </p>
     </div>
+  } @else if (mode() === 'verify') {
+    <app-email-code-step [email]="pendingEmail()" [dark]="true" (verified)="enterAccount()" (back)="setMode('login')" />
   } @else if (mode() === 'forgot_sent') {
     <div class="text-center py-4 space-y-5">
       <div class="w-16 h-16 bg-emerald-500/10 border border-emerald-500/20 rounded-full flex items-center justify-center mx-auto text-emerald-400">
@@ -131,6 +135,8 @@
           }
         </mat-form-field>
       </div>
+
+      <app-turnstile></app-turnstile>
 
       <button
         mat-raised-button

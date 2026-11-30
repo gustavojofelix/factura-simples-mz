@@ -424,12 +424,11 @@ export class PaymentDialogComponent implements OnInit, OnDestroy {
     this.voucherMessage = '';
 
     try {
-      const origPrice = this.getOriginalPrice();
       const res = await this.voucherService.validateVoucher(
         code,
         this.data.companyId,
-        this.currentUserEmail,
-        origPrice
+        this.data.plan.name,
+        this.data.billingCycle
       );
 
       this.voucherResult.set(res);
@@ -467,36 +466,23 @@ export class PaymentDialogComponent implements OnInit, OnDestroy {
     const companyId = this.data.companyId;
 
     try {
-      // 1. Novo período a 0 MZN (entra na fila se ainda houver tempo pago)
-      const result = await this.subscriptionService.enqueuePeriod(companyId, {
-        planName: this.data.plan.name,
-        billingCycle: this.data.billingCycle,
-        amount: 0,
-        currency: this.data.plan.currency || 'MZN',
-        paymentMethod: 'voucher',
-        source: 'voucher',
-      });
-      const success = result.ok;
-
-      // 2. Redeem voucher if applied
-      const vResult = this.voucherResult();
-      if (success && vResult?.valid && vResult?.voucher?.id) {
-        const session = (await this.supabase.client.auth.getSession()).data?.session;
-        await this.voucherService.redeemVoucher(
-          vResult.voucher.id,
-          companyId,
-          session?.user?.id,
-          vResult.discountAmount || 0
-        );
-      }
+      // O servidor valida o voucher, regista o resgate e cria o período a 0 MZN
+      // (entra na fila se ainda houver tempo pago).
+      const result = await this.voucherService.activatePlanWithVoucher(
+        companyId,
+        this.data.plan.name,
+        this.data.billingCycle,
+        this.voucherInput
+      );
+      if (result.ok) await this.subscriptionService.loadSubscription(companyId);
 
       this.loading.set(false);
 
-      if (success) {
+      if (result.ok) {
         this.snackBar.open(t('payments.subscription.messages.activatedVoucher'), t('common.actions.close'), { duration: 5000 });
         this.dialogRef.close(true);
       } else {
-        this.snackBar.open(t('payments.subscription.messages.activateError'), t('common.actions.close'), { duration: 5000 });
+        this.snackBar.open(result.error || t('payments.subscription.messages.activateError'), t('common.actions.close'), { duration: 5000 });
       }
     } catch (e: any) {
       this.loading.set(false);
@@ -515,32 +501,19 @@ export class PaymentDialogComponent implements OnInit, OnDestroy {
 
     const phone = this.paymentForm.value.phone;
     const method = this.selectedMethod();
-    const finalAmount = this.getFinalPrice();
-
+    // O valor é calculado no servidor (plano, ciclo e voucher); o voucher só
+    // conta como usado quando o pagamento for confirmado.
     const result = await this.subscriptionService.processMobilePayment(
       this.data.companyId,
       this.data.subscriptionId,
       this.data.plan.name,
       this.data.billingCycle,
-      finalAmount,
       method,
       phone,
-      this.currentUserEmail
+      this.voucherResult()?.valid ? this.voucherInput : undefined
     );
 
     if (result.success) {
-      // Redeem voucher if applied
-      const vResult = this.voucherResult();
-      if (vResult?.valid && vResult?.voucher?.id) {
-        const session = (await this.supabase.client.auth.getSession()).data?.session;
-        await this.voucherService.redeemVoucher(
-          vResult.voucher.id,
-          this.data.companyId,
-          session?.user?.id,
-          vResult.discountAmount || 0
-        );
-      }
-
       this.loading.set(false);
       // Store reference code and show the "awaiting PIN" overlay.
       // The sislog-webhook activates the plan after the user enters the PIN;

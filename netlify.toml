@@ -8,6 +8,23 @@
   [headers.values]
     Content-Type = "application/json"
 
+# Cabeçalhos de segurança para todo o site.
+#  - frame-ancestors / X-Frame-Options: a aplicação não pode ser embutida
+#    noutro site (clickjacking).
+#  - object-src / base-uri: fecham dois caminhos clássicos de injecção.
+#  - A política não restringe script-src nem style-src: o Angular e o
+#    index.html usam scripts e estilos inline, e uma lista errada partia a
+#    aplicação. Fica para uma segunda fase, testada com Report-Only.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+    Content-Security-Policy = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

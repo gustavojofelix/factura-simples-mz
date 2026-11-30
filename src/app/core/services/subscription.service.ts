@@ -703,9 +703,9 @@ export class SubscriptionService {
 
   /**
    * Cria um período na fila de subscrições (enqueue_subscription_period).
-   * - 'voucher': activação a 0 MZN feita pelo próprio cliente;
-   * - 'manual': pagamento confirmado pelo admin (passar paymentId).
-   * Os pagamentos M-Pesa/e-Mola criam o período no sislog-webhook.
+   * Só o back office: 'manual' = pagamento confirmado pelo admin (passar paymentId).
+   * Os pagamentos M-Pesa/e-Mola criam o período no sislog-webhook e os vouchers
+   * de 100% em activate_plan_with_voucher (VoucherService).
    */
   async enqueuePeriod(
     companyId: string,
@@ -1144,10 +1144,9 @@ export class SubscriptionService {
     subscriptionId: string | undefined,
     planName: string,
     billingCycle: "monthly" | "quarterly" | "semiannual" | "yearly",
-    amount: number,
     paymentMethod: "mpesa" | "emola",
     phoneNumber: string,
-    userEmail = '',
+    voucherCode?: string,
   ): Promise<{
     success: boolean;
     message?: string;
@@ -1170,10 +1169,10 @@ export class SubscriptionService {
             subscriptionId,
             planName,
             billingCycle,
-            amount,
             paymentMethod,
             phoneNumber,
-            userEmail,
+            // O valor é calculado no servidor a partir do plano, ciclo e voucher.
+            voucherCode: voucherCode?.trim() || undefined,
           },
         },
       );

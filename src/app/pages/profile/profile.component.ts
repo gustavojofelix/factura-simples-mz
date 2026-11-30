@@ -1,4 +1,4 @@
-import { Component, signal, effect } from '@angular/core';
+import { Component, ViewChild, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, AbstractControl, ValidationErrors } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -17,6 +17,7 @@ import { DELETION_PENDING_URL } from '../../core/guards/auth.guard';
 import { User } from '@supabase/supabase-js';
 import { t } from '../../core/i18n/i18n';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { TurnstileComponent } from '../../shared/components/turnstile/turnstile.component';
 
 @Component({
   selector: 'app-profile',
@@ -33,11 +34,13 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     MatProgressSpinnerModule,
     MatSnackBarModule,
     MatDialogModule,
-    TranslatePipe
+    TranslatePipe,
+    TurnstileComponent
   ],
   templateUrl: './profile.component.html'
 })
 export class ProfileComponent {
+  @ViewChild(TurnstileComponent) captcha?: TurnstileComponent;
   profileForm: FormGroup;
   isLoading = signal(false);  // ← false, não true
   isSaving = signal(false);
@@ -63,7 +66,7 @@ export class ProfileComponent {
       email: [{ value: '', disabled: true }, [Validators.required, Validators.email]],
       phone: [{ value: '', disabled: true }, [Validators.pattern(/^\+?258\s?\d{2}\s?\d{3}\s?\d{4}$/)]],
       currentPassword: [{ value: '', disabled: true }],
-      password: [{ value: '', disabled: true }, [Validators.minLength(6)]],
+      password: [{ value: '', disabled: true }, [Validators.minLength(8)]],
       confirmPassword: [{ value: '', disabled: true }]
     }, {
       validators: this.passwordMatchValidator
@@ -205,7 +208,13 @@ export class ProfileComponent {
       await this.authService.updateUserProfile({ fullName, phone });
 
       if (password && currentPassword) {
-        await this.authService.updateUserPassword(currentPassword, password);
+        // Confirmar a palavra-passe actual é um novo login: precisa do captcha.
+        const captchaToken = await this.captcha?.getToken();
+        try {
+          await this.authService.updateUserPassword(currentPassword, password, captchaToken);
+        } finally {
+          this.captcha?.reset();
+        }
       }
 
       this.snackBar.open(t('profile.messages.updated'), t('common.actions.close'), {

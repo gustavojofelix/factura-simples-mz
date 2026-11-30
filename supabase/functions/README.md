@@ -133,3 +133,32 @@ configurado pela empresa.
 pagamentos escritas no código, nas constantes `SISLOG_USER` e `SISLOG_API_KEY`.
 Não foram alteradas para não arriscar interromper os pagamentos, mas merecem o
 mesmo tratamento num momento controlado.
+
+## Segurança dos pagamentos (Sislog)
+
+| Variável | Obrigatória | Descrição |
+|---|---|---|
+| `SISLOG_WEBHOOK_SECRET` | Sim | Segredo que a Sislog envia ao confirmar um pagamento. Sem ele, o `sislog-webhook` recusa todos os pedidos (503) e nenhum plano é activado automaticamente |
+| `SISLOG_API_KEY`, `SISLOG_USER`, `SISLOG_URL` | Não | Credenciais do pedido USSD. Se não forem definidas, usam-se os valores que estão no código |
+
+O URL de notificação configurado na Sislog tem de levar o segredo:
+
+```
+https://<projecto>.supabase.co/functions/v1/sislog-webhook?token=<SISLOG_WEBHOOK_SECRET>
+```
+
+Em alternativa, a Sislog pode enviar o segredo no cabeçalho `x-webhook-secret`.
+
+O valor cobrado é calculado no servidor (`subscription_quote`: plano, ciclo e
+voucher). O `sislog-webhook` só activa o plano se o valor confirmado pela Sislog
+for igual ao valor pedido; caso contrário o pagamento fica por confirmar à mão
+em Receitas, e a LTS recebe um aviso por e-mail.
+
+## Quem pode chamar cada função
+
+A chave anónima (pública) passa no `verify_jwt` da plataforma, por isso cada
+função verifica quem a chama:
+
+- `admin-create-user`, `sync-officegest`, `subscription-notify`: administradores da plataforma (o `sync-officegest` aceita também o service role, usado pelo `sislog-webhook`).
+- `process-subscription-payment`, `process-document`, `notify-admin`: utilizador autenticado.
+- `sislog-webhook`: segredo `SISLOG_WEBHOOK_SECRET`.

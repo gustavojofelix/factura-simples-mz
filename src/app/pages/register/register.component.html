@@ -10,6 +10,9 @@
         <p class="text-gray-600">{{ 'auth.register.subtitle' | t }}</p>
       </div>
 
+      @if (pendingEmail()) {
+        <app-email-code-step [email]="pendingEmail()" (verified)="enterAccount()" (back)="pendingEmail.set('')" />
+      } @else {
       @if (googleSignInAvailable) {
         <app-google-sign-in-button variant="light" />
         <p class="text-xs text-gray-500 text-center mt-2">{{ 'auth.google.termsNotice' | t }}</p>
@@ -86,6 +89,8 @@
           <p class="text-xs text-gray-600 ml-10 -mt-1">{{ 'auth.register.loadDemoDataHint' | t }}</p>
         </div>
 
+        <app-turnstile></app-turnstile>
+
         <button
           mat-raised-button
           type="submit"
@@ -107,6 +112,7 @@
           <a href="javascript:void(0)" (click)="openPrivacy($event)" class="text-ispc-orange hover:underline">{{ 'auth.register.privacyLink' | t }}</a>{{ 'auth.register.acceptSuffix' | t }}
         </p>
       </form>
+      }
 
       <div class="mt-6">
         <div class="relative">

@@ -43,7 +43,7 @@ export interface VoucherRedemption {
 export interface VoucherValidationResult {
   valid: boolean;
   message: string;
-  voucher?: Voucher;
+  voucher?: Pick<Voucher, 'id' | 'code' | 'discount_type' | 'discount_value'>;
   discountAmount?: number;
   finalPrice?: number;
 }
@@ -204,188 +204,94 @@ export class VoucherService {
     return true;
   }
 
+  /**
+   * Valida o voucher para um plano e ciclo. O preço e o desconto são calculados
+   * no servidor (subscription_quote): o cliente não lê a tabela de vouchers.
+   */
   async validateVoucher(
     rawCode: string,
-    companyId?: string,
-    userEmail?: string,
-    originalPrice: number = 0
+    companyId: string,
+    planName: string,
+    billingCycle: string
   ): Promise<VoucherValidationResult> {
     const code = (rawCode || '').trim().toUpperCase();
     if (!code) {
       return { valid: false, message: t('messages.voucher.enterCode') };
     }
 
-    const { data, error } = await this.supabase.client
-      .from('vouchers')
-      .select(`
-        *,
-        target_company:companies(id, name, email, nuit)
-      `)
-      .eq('code', code)
-      .maybeSingle();
+    const { data, error } = await this.supabase.client.rpc('subscription_quote', {
+      p_company_id: companyId,
+      p_plan_name: planName,
+      p_billing_cycle: billingCycle,
+      p_voucher_code: code
+    });
 
     if (error || !data) {
+      console.error('Error validating voucher:', error);
       return { valid: false, message: t('messages.voucher.notFound') };
     }
 
-    const voucher: Voucher = {
-      ...data,
-      discount_value: Number(data.discount_value)  || 0,
-      min_amount:     Number(data.min_amount)       || 0,
-      uses_count:     Number(data.uses_count)       || 0
-    };
-
-    // 1. Check if active
-    if (!voucher.is_active) {
-      return { valid: false, message: t('messages.voucher.disabled') };
-    }
-
-    // 2. Check dates
-    const now = new Date();
-    if (voucher.valid_from && new Date(voucher.valid_from) > now) {
-      return { valid: false, message: t('messages.voucher.notYetActive') };
-    }
-    if (voucher.valid_until && new Date(voucher.valid_until) < now) {
-      return { valid: false, message: t('messages.voucher.expired') };
-    }
-
-    // 3. Check usage limit
-    if (voucher.max_uses !== null && voucher.max_uses !== undefined && voucher.uses_count! >= voucher.max_uses) {
-      return { valid: false, message: t('messages.voucher.usageLimit') };
-    }
-
-    // 4. Check scope / Client restriction
-    if (voucher.scope === 'specific_company') {
-      if (!companyId || companyId !== voucher.target_company_id) {
-        return {
-          valid: false,
-          message: t('messages.voucher.otherCompany')
-        };
-      }
-    } else if (voucher.scope === 'specific_user') {
-      if (!userEmail || userEmail.trim().toLowerCase() !== (voucher.target_user_email || '').toLowerCase()) {
-        return {
-          valid: false,
-          message: t('messages.voucher.otherUser')
-        };
-      }
-    }
-
-    const price = Number(originalPrice) || 0;
-
-    // 5. Check minimum amount
-    // Use explicit > 0 so that min_amount = 0 (no restriction) is never confused
-    // with a missing/null value. Number() ensures string values from the DB are cast.
-    const minAmount = Number(voucher.min_amount) || 0;
-    if (minAmount > 0 && price < minAmount) {
-      return {
-        valid: false,
-        message: t('messages.voucher.minAmount', { amount: minAmount.toLocaleString(currentLocale(), { minimumFractionDigits: 2 }) })
+    if (data.voucher_error || !data.voucher) {
+      const minAmount = Number(data.min_amount) || 0;
+      const messages: Record<string, string> = {
+        NOT_FOUND: t('messages.voucher.notFound'),
+        DISABLED: t('messages.voucher.disabled'),
+        NOT_YET_ACTIVE: t('messages.voucher.notYetActive'),
+        EXPIRED: t('messages.voucher.expired'),
+        USAGE_LIMIT: t('messages.voucher.usageLimit'),
+        OTHER_COMPANY: t('messages.voucher.otherCompany'),
+        OTHER_USER: t('messages.voucher.otherUser'),
+        MIN_AMOUNT: t('messages.voucher.minAmount', {
+          amount: minAmount.toLocaleString(currentLocale(), { minimumFractionDigits: 2 })
+        })
       };
+      return { valid: false, message: messages[data.voucher_error] || t('messages.voucher.notFound') };
     }
-
-    // 6. Calculate discount amount
-    let discountAmount = 0;
-    if (voucher.discount_type === 'percentage') {
-      discountAmount = (price * voucher.discount_value) / 100;
-    } else if (voucher.discount_type === 'fixed_amount') {
-      discountAmount = voucher.discount_value;
-    }
-
-    if (discountAmount > price) {
-      discountAmount = price;
-    }
-
-    const finalPrice = Math.max(0, price - discountAmount);
 
     return {
       valid: true,
       message: t('messages.voucher.applied'),
-      voucher,
-      discountAmount,
-      finalPrice
+      voucher: {
+        id: data.voucher.id,
+        code: data.voucher.code,
+        discount_type: data.voucher.discount_type,
+        discount_value: Number(data.voucher.discount_value) || 0
+      },
+      discountAmount: Number(data.discount_amount) || 0,
+      finalPrice: Number(data.final_price) || 0
     };
   }
 
-  async redeemVoucher(
-    voucherId: string,
-    companyId?: string,
-    userId?: string,
-    discountApplied: number = 0
-  ): Promise<boolean> {
-    try {
-      // ── Primary path: SECURITY DEFINER RPC (bypasses RLS) ──────────────────
-      // This is the reliable path. The RPC inserts the redemption record AND
-      // atomically increments uses_count in a single transaction.
-      const { data: rpcSuccess, error: rpcErr } = await this.supabase.client
-        .rpc('redeem_voucher', {
-          p_voucher_id:       voucherId,
-          p_company_id:       companyId || null,
-          p_user_id:          userId   || null,
-          p_discount_applied: discountApplied
-        });
-
-      if (!rpcErr && rpcSuccess === true) {
-        // Reload vouchers so back-office list shows updated uses_count
-        await this.loadVouchers();
-        return true;
-      }
-
-      // Log so we know the RPC path failed and why
-      if (rpcErr) {
-        console.warn('redeem_voucher RPC failed, falling back to direct update:', rpcErr);
-      } else {
-        console.warn('redeem_voucher RPC returned falsy:', rpcSuccess, '– falling back');
-      }
-
-      // ── Fallback path: direct Supabase calls ────────────────────────────────
-      // Used when the RPC is not yet deployed to the remote project.
-
-      // 1. Insert redemption record
-      const { error: redemptionErr } = await this.supabase.client
-        .from('voucher_redemptions')
-        .insert({
-          voucher_id:       voucherId,
-          company_id:       companyId || null,
-          user_id:          userId   || null,
-          discount_applied: discountApplied,
-          redeemed_at:      new Date().toISOString()
-        });
-
-      if (redemptionErr) {
-        console.error('Fallback: error inserting voucher_redemption:', redemptionErr);
-        // Continue anyway — incrementing uses_count is the most important step
-      }
-
-      // 2. Atomic increment: uses_count = uses_count + 1
-      //    Avoids the read-then-write race condition.
-      const { error: updateErr } = await this.supabase.client
-        .from('vouchers')
-        .update({
-          uses_count: (await this.supabase.client
-            .from('vouchers')
-            .select('uses_count')
-            .eq('id', voucherId)
-            .maybeSingle()
-            .then(r => (r.data?.uses_count ?? 0) + 1)),
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', voucherId);
-
-      if (updateErr) {
-        console.error('Fallback: error incrementing uses_count:', updateErr);
-        return false;
-      }
-
-      // Reload so the UI reflects the new count
-      await this.loadVouchers();
-      return true;
-    } catch (e) {
-      console.error('Exception redeeming voucher:', e);
-      return false;
+  /**
+   * Activa um plano a 0 MZN com um voucher que cobre o valor total. O servidor
+   * valida o voucher, regista o resgate e cria o período de subscrição.
+   */
+  async activatePlanWithVoucher(
+    companyId: string,
+    planName: string,
+    billingCycle: string,
+    code: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const { error } = await this.supabase.client.rpc('activate_plan_with_voucher', {
+      p_company_id: companyId,
+      p_plan_name: planName,
+      p_billing_cycle: billingCycle,
+      p_voucher_code: (code || '').trim().toUpperCase()
+    });
+    if (error) {
+      console.error('Error activating plan with voucher:', error);
+      return { ok: false, error: error.message };
     }
+    await this.auditLogService.log(
+      'Ativou/Atualizou Subscrição da Empresa',
+      'subscription_periods',
+      { planName, billingCycle, amount: 0, source: 'voucher', voucher: code },
+      undefined,
+      planName,
+      companyId
+    );
+    return { ok: true };
   }
-
 
   async getRedemptions(voucherId?: string): Promise<VoucherRedemption[]> {
     try {

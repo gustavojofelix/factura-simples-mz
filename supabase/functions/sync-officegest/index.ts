@@ -355,7 +355,32 @@ serve(async (req) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
   const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!supabaseUrl || !supabaseServiceKey) {
+    return new Response(
+      JSON.stringify({ error: "Configuração do servidor em falta." }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 500 },
+    );
+  }
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+  // ── Autenticação ───────────────────────────────────────────────────────────
+  // Emite facturas no OfficeGest: só o sislog-webhook (service role) e os
+  // administradores da plataforma. A chave anónima passa no verify_jwt, por
+  // isso a verificação tem de ser feita aqui.
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (token !== supabaseServiceKey) {
+    const { data: userData } = token ? await supabase.auth.getUser(token) : { data: null };
+    const userId = userData?.user?.id;
+    const { data: profile } = userId
+      ? await supabase.from("profiles").select("role").eq("id", userId).maybeSingle()
+      : { data: null };
+    if (profile?.role !== "admin") {
+      return new Response(
+        JSON.stringify({ error: "Apenas administradores podem emitir facturas no OfficeGest." }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: userId ? 403 : 401 },
+      );
+    }
+  }
 
   try {
     // Ler body opcional

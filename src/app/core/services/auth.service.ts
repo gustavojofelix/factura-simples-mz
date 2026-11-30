@@ -13,6 +13,8 @@ export interface AuthResponse {
   success: boolean;
   error?: string;
   user?: User;
+  /** O email ainda não foi confirmado: pedir o código enviado por email. */
+  needsEmailConfirmation?: boolean;
 }
 
 export interface UserProfile {
@@ -136,13 +138,15 @@ export class AuthService {
     password: string,
     companyName: string,
     accountSlug: string,
-    loadDemoData: boolean
+    loadDemoData: boolean,
+    captchaToken?: string
   ): Promise<AuthResponse> {
     try {
       const { data, error } = await this.supabase.auth.signUp({
         email,
         password,
         options: {
+          captchaToken,
           data: {
             // O trigger handle_new_user cria a conta (subdomínio) e o perfil.
             account_slug: accountSlug,
@@ -159,6 +163,15 @@ export class AuthService {
       }
 
       if (data.user) {
+        // Com a confirmação de email activa não há sessão: o utilizador recebe um
+        // código por email e só depois de o confirmar (verifySignupCode) entra.
+        if (!data.session) {
+          // Email já registado: o Supabase devolve um utilizador fictício, sem identidades.
+          if (data.user.identities && data.user.identities.length === 0) {
+            return { success: false, error: t('auth.errors.alreadyRegistered') };
+          }
+          return { success: true, user: data.user, needsEmailConfirmation: true };
+        }
         this.notifySignup(email, companyName, undefined, accountSlug);
         return { success: true, user: data.user };
       }
@@ -169,14 +182,60 @@ export class AuthService {
     }
   }
 
-  async signIn(email: string, password: string): Promise<AuthResponse> {
+  /**
+   * Confirma o email com o código recebido e inicia a sessão. Só depois disto
+   * se avisa o administrador e se enviam as boas-vindas.
+   */
+  async verifySignupCode(email: string, code: string): Promise<AuthResponse> {
+    try {
+      const { data, error } = await this.supabase.auth.verifyOtp({
+        email,
+        token: code.trim(),
+        type: 'signup'
+      });
+      if (error || !data.user || !data.session) {
+        return { success: false, error: t('auth.verify.invalid') };
+      }
+      const meta = data.user.user_metadata ?? {};
+      this.notifySignup(
+        email,
+        typeof meta['company_name'] === 'string' ? meta['company_name'] : '',
+        undefined,
+        typeof meta['account_slug'] === 'string' ? meta['account_slug'] : undefined
+      );
+      return this.finishSignIn(data.user, 'password');
+    } catch (error: any) {
+      return { success: false, error: error.message || t('auth.messages.unknownError') };
+    }
+  }
+
+  /** Reenvia o código de confirmação do registo. */
+  async resendSignupCode(email: string, captchaToken?: string): Promise<AuthResponse> {
+    try {
+      const { error } = await this.supabase.auth.resend({
+        type: 'signup',
+        email,
+        options: { captchaToken }
+      });
+      if (error) return { success: false, error: this.translateError(error) };
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message || t('auth.messages.unknownError') };
+    }
+  }
+
+  async signIn(email: string, password: string, captchaToken?: string): Promise<AuthResponse> {
     try {
       const { data, error } = await this.supabase.auth.signInWithPassword({
         email,
-        password
+        password,
+        options: { captchaToken }
       });
 
       if (error) {
+        if (error.message === 'Email not confirmed' || (error as { code?: string }).code === 'email_not_confirmed') {
+          return { success: false, needsEmailConfirmation: true, error: this.translateError(error) };
+        }
         // Sem await: o registo não deve atrasar a mensagem de erro.
         this.auditLogService.logFailedLogin(email, error.message);
         return { success: false, error: this.translateError(error) };
@@ -364,10 +423,11 @@ export class AuthService {
     this.router.navigate(['/']);
   }
 
-  async resetPassword(email: string): Promise<AuthResponse> {
+  async resetPassword(email: string, captchaToken?: string): Promise<AuthResponse> {
     try {
       const { error } = await this.supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${this.authRedirectOrigin()}/#/resetar-senha`
+        redirectTo: `${this.authRedirectOrigin()}/#/resetar-senha`,
+        captchaToken
       });
 
       if (error) {
@@ -502,6 +562,10 @@ export class AuthService {
       'Database error granting user': 'auth.errors.databaseGrant'
     };
 
+    if (/captcha/i.test(message)) return t('auth.errors.captchaFailed');
+    if (/security purposes|rate limit/i.test(message)) return t('auth.errors.rateLimit');
+    if (/Password should be at least/i.test(message)) return t('auth.validation.minLength', { min: 8 });
+
     const key = errorMap[message];
     return key ? t(key) : (message || t('auth.errors.requestFailed'));
   }
@@ -522,16 +586,20 @@ export class AuthService {
     if (error) throw error;
   }
 
-  async updateUserPassword(currentPassword: string, newPassword: string): Promise<void> {
+  async updateUserPassword(currentPassword: string, newPassword: string, captchaToken?: string): Promise<void> {
     const user = this.currentUser();
     if (!user?.email) throw new Error(t('auth.errors.userNotFound'));
 
     const { error: signInError } = await this.supabase.auth.signInWithPassword({
       email: user.email,
-      password: currentPassword
+      password: currentPassword,
+      options: { captchaToken }
     });
 
-    if (signInError) throw new Error(t('auth.errors.wrongCurrentPassword'));
+    if (signInError) {
+      const captcha = /captcha/i.test(signInError.message || '');
+      throw new Error(t(captcha ? 'auth.errors.captchaFailed' : 'auth.errors.wrongCurrentPassword'));
+    }
 
     const { error } = await this.supabase.auth.updateUser({ password: newPassword });
     if (error) throw error;

@@ -8,7 +8,7 @@
   "currentPassword": "Current password",
   "currentPasswordPlaceholder": "Enter your current password",
   "newPassword": "New password",
-  "newPasswordPlaceholder": "At least 6 characters",
+  "newPasswordPlaceholder": "At least 8 characters",
   "confirmPassword": "Confirm new password",
   "confirmPasswordPlaceholder": "Type it again",
   "edit": "Edit profile",

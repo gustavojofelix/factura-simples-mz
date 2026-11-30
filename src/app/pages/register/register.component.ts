@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -19,6 +19,8 @@ import { t } from '../../core/i18n/i18n';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { LanguageSwitcherComponent } from '../../shared/components/language-switcher/language-switcher.component';
 import { GoogleSignInButtonComponent } from '../../shared/components/google-sign-in-button/google-sign-in-button.component';
+import { TurnstileComponent } from '../../shared/components/turnstile/turnstile.component';
+import { EmailCodeStepComponent } from '../../shared/components/email-code-step/email-code-step.component';
 
 /**
  * Registo para o teste de 14 dias: só nome da empresa, email e palavra-passe.
@@ -42,7 +44,9 @@ import { GoogleSignInButtonComponent } from '../../shared/components/google-sign
     MatDialogModule,
     TranslatePipe,
     LanguageSwitcherComponent,
-    GoogleSignInButtonComponent
+    GoogleSignInButtonComponent,
+    TurnstileComponent,
+    EmailCodeStepComponent
   ],
   templateUrl: './register.component.html',
   styleUrls: ['./register.component.css']
@@ -51,6 +55,9 @@ export class RegisterComponent implements OnInit {
   registerForm: FormGroup;
   isLoading = signal(false);
   hidePassword = signal(true);
+  /** Email à espera do código de confirmação (vazio = formulário de registo). */
+  pendingEmail = signal('');
+  @ViewChild(TurnstileComponent) captcha?: TurnstileComponent;
   readonly googleSignInAvailable = inject(AuthService).googleSignInAvailable;
 
   constructor(
@@ -65,7 +72,7 @@ export class RegisterComponent implements OnInit {
     this.registerForm = this.fb.group({
       companyName: ['', [Validators.required, Validators.minLength(2)]],
       email: ['', [Validators.required, Validators.email]],
-      password: ['', [Validators.required, Validators.minLength(6)]],
+      password: ['', [Validators.required, Validators.minLength(8)]],
       loadDemoData: [true]
     });
   }
@@ -93,34 +100,50 @@ export class RegisterComponent implements OnInit {
 
     const { companyName, email, password, loadDemoData } = this.registerForm.value;
     const name = (companyName as string).trim();
+    const captchaToken = await this.captcha?.getToken();
     const result = await this.authService.signUp(
       email,
       password,
       name,
       this.accountSlugFor(name, email),
-      !!loadDemoData
+      !!loadDemoData,
+      captchaToken
     );
+    this.captcha?.reset();
+
+    if (result.success && result.needsEmailConfirmation) {
+      // Falta confirmar o email com o código enviado.
+      this.isLoading.set(false);
+      this.pendingEmail.set((email as string).trim());
+      return;
+    }
 
     if (result.success) {
-      this.snackBar.open(t('auth.messages.accountCreated'), t('common.actions.close'), {
-        duration: 3000,
-        panelClass: ['success-snackbar']
-      });
-
-      // O slug final pode ter recebido um sufixo se já estava ocupado.
-      const target = await this.accountService.resolvePostLoginTarget();
-      this.isLoading.set(false);
-      if (target.kind === 'external') {
-        window.location.href = target.url;
-      } else {
-        this.router.navigate([target.route]);
-      }
+      await this.enterAccount();
     } else {
       this.isLoading.set(false);
       this.snackBar.open(result.error || t('auth.messages.signUpError'), t('common.actions.close'), {
         duration: 5000,
         panelClass: ['error-snackbar']
       });
+    }
+  }
+
+  /** Conta criada e sessão iniciada: segue para a conta (ou para a sua configuração). */
+  async enterAccount() {
+    this.isLoading.set(true);
+    this.snackBar.open(t('auth.messages.accountCreated'), t('common.actions.close'), {
+      duration: 3000,
+      panelClass: ['success-snackbar']
+    });
+
+    // O slug final pode ter recebido um sufixo se já estava ocupado.
+    const target = await this.accountService.resolvePostLoginTarget();
+    this.isLoading.set(false);
+    if (target.kind === 'external') {
+      window.location.href = target.url;
+    } else {
+      this.router.navigate([target.route]);
     }
   }
 

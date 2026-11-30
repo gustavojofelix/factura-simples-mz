@@ -73,7 +73,7 @@
     "invalidCredentials": "Incorrect email or password",
     "emailNotConfirmed": "Email not confirmed. Please check your inbox.",
     "userRegistered": "This email is already registered",
-    "passwordTooShort": "The password must be at least 6 characters long",
+    "passwordTooShort": "The password must be at least 8 characters long",
     "invalidEmail": "Invalid email address",
     "rateLimit": "Too many attempts. Please try again later.",
     "samePassword": "The new password must be different from the previous one",

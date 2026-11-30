@@ -19,6 +19,7 @@ const OPERATOR_KEY = 'ispc-pos-operator';
 export type PosErrorCode =
   | 'POS_AUTH_REQUIRED'
   | 'POS_AUTH_INVALID'
+  | 'POS_AUTH_LOCKED'
   | 'POS_TERMINAL_REVOKED'
   | 'POS_OPERATOR_EXPIRED'
   | 'POS_NOT_ALLOWED'
@@ -109,7 +110,13 @@ export class PosApiService {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       throw new PosApiError('Sem ligação à internet. A venda não foi registada; tente quando a rede voltar.', 'NETWORK');
     }
-    const { data, error } = await this.client.rpc(fn, args);
+    const { data, error: rpcError } = await this.client.rpc(fn, args);
+    // Um PIN de autorização errado vem como resposta 400 com o corpo do erro; se
+    // algum intermediário a devolver como 200, o corpo continua a ser um erro.
+    const body = data as { code?: string; details?: string; message?: string; hint?: string } | null;
+    const error = rpcError ?? (body && body.code === 'P0001' && body.details === 'POS_AUTH_INVALID'
+      ? { message: body.message ?? '', details: body.details, hint: body.hint }
+      : null);
     if (error) {
       const code = (error.details as string) || (error.message?.includes('Failed to fetch') ? 'NETWORK' : 'UNKNOWN');
       if (code === 'POS_OPERATOR_EXPIRED') this.setOperator(null);
