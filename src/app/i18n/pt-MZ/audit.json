@@ -153,7 +153,22 @@
     "slug": "Endereço da Conta",
     "rule_type": "Tipo de Regra",
     "activity_type_id": "Tipo de Actividade",
-    "old_status": "Estado Anterior"
+    "old_status": "Estado Anterior",
+    "id": "Identificador",
+    "user_id": "Utilizador",
+    "new_role": "Nova Função",
+    "changes": "Alterações",
+    "section": "Secção",
+    "content": "Conteúdo",
+    "title": "Título",
+    "discount_type": "Tipo de Desconto",
+    "discount_value": "Valor do Desconto",
+    "max_uses": "Limite de Utilizações",
+    "source": "Origem",
+    "voucher": "Voucher",
+    "company": "Empresa / Contribuinte",
+    "province": "Província",
+    "district": "Distrito"
   },
   "values": {
     "deactivated": "Desactivado",

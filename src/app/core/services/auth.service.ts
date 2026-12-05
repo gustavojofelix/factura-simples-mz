@@ -409,18 +409,45 @@ export class AuthService {
   async signOut(): Promise<void> {
     this._isAdminCache = null; // Clear admin cache on logout
     const user = this.currentUser();
-    if (user) {
-      await this.auditLogService.log(
-        'Saiu do Sistema (Logout)',
-        'auth',
-        { email: user.email }
-      );
-    }
-    const { error } = await this.supabase.auth.signOut();
-    // Sem internet o logout no servidor falha e a sessão ficava guardada: termina-a só no dispositivo.
-    if (error) await this.supabase.auth.signOut({ scope: 'local' });
+    // Sem rede (ou com rede fraca) nem a auditoria nem o servidor podem impedir
+    // a saída: ao fim de alguns segundos a sessão termina só no dispositivo.
+    const serverSignOut = (async () => {
+      if (user) {
+        await this.auditLogService.log(
+          'Saiu do Sistema (Logout)',
+          'auth',
+          { email: user.email }
+        );
+      }
+      const { error } = await this.supabase.auth.signOut();
+      return !error;
+    })().catch(() => false);
+    const timeout = new Promise<boolean>(resolve => setTimeout(() => resolve(false), 5000));
+    if (!(await Promise.race([serverSignOut, timeout]))) await this.removeStoredSession();
+
+    this.verifiedUserId = null;
+    this.currentUser.set(null);
     if (Capacitor.isNativePlatform()) await bindOfflineCacheToUser(null);
     this.router.navigate(['/']);
+  }
+
+  /**
+   * Apaga a sessão guardada sem falar com o servidor. O signOut do Supabase
+   * (mesmo com scope 'local') faz um pedido de rede e, se este falhar, deixa a
+   * sessão guardada — o utilizador ficava preso dentro da app.
+   */
+  private async removeStoredSession(): Promise<void> {
+    const auth = this.supabase.auth as unknown as { storageKey: string; _removeSession?: () => Promise<void> };
+    try {
+      if (auth._removeSession) await auth._removeSession();
+    } catch {
+      // segue para a limpeza directa
+    }
+    try {
+      localStorage.removeItem(auth.storageKey);
+    } catch {
+      // ignore
+    }
   }
 
   async resetPassword(email: string, captchaToken?: string): Promise<AuthResponse> {

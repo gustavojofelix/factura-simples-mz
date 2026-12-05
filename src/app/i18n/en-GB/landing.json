@@ -214,6 +214,10 @@
       "multiCompany": {
         "title": "Multiple companies",
         "description": "Manage several companies in a single account. Ideal for accountants and people running multiple businesses."
+      },
+      "aiAssistant": {
+        "title": "AI Assistant",
+        "description": "Ask in your own words how sales are going, who owes you or how much ISPC is due. The assistant answers from your company data, builds reports and reminds you of tax deadlines."
       }
     },
     "values": {

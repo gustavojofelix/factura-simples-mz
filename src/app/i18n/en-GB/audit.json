@@ -153,7 +153,22 @@
     "slug": "Account Address",
     "rule_type": "Rule Type",
     "activity_type_id": "Activity Type",
-    "old_status": "Previous Status"
+    "old_status": "Previous Status",
+    "id": "Identifier",
+    "user_id": "User",
+    "new_role": "New role",
+    "changes": "Changes",
+    "section": "Section",
+    "content": "Content",
+    "title": "Title",
+    "discount_type": "Discount type",
+    "discount_value": "Discount value",
+    "max_uses": "Usage limit",
+    "source": "Source",
+    "voucher": "Voucher",
+    "company": "Company / Taxpayer",
+    "province": "Province",
+    "district": "District"
   },
   "values": {
     "deactivated": "Deactivated",

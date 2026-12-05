@@ -17,9 +17,22 @@ export interface HeroContent {
   proofText: string;
 }
 
+/** Origem do valor de uma métrica: escrito à mão ou contado na plataforma. */
+export type StatSource = 'manual' | 'companies' | 'invoices' | 'clients' | 'users';
+
+export const STAT_SOURCES: { id: StatSource; label: string }[] = [
+  { id: 'manual', label: 'Manual (valor escrito)' },
+  { id: 'companies', label: 'Dinâmico: empresas registadas' },
+  { id: 'invoices', label: 'Dinâmico: facturas emitidas' },
+  { id: 'clients', label: 'Dinâmico: clientes geridos' },
+  { id: 'users', label: 'Dinâmico: utilizadores' }
+];
+
 export interface StatContent {
+  /** Valor manual; nas métricas dinâmicas só é usado se a contagem não carregar. */
   value: string;
   label: string;
+  source?: StatSource;
 }
 
 export interface FeatureContent {
@@ -85,8 +98,8 @@ const DEFAULT_HERO: HeroContent = {
 };
 
 const DEFAULT_STATS: StatContent[] = [
-  { value: '500+', label: 'Empresas activas' },
-  { value: '50K+', label: 'Facturas emitidas' },
+  { value: '500+', label: 'Empresas activas', source: 'companies' },
+  { value: '50K+', label: 'Facturas emitidas', source: 'invoices' },
   { value: '99.9%', label: 'Disponibilidade' },
   { value: '< 60s', label: 'Para emitir uma factura' }
 ];
@@ -133,6 +146,13 @@ const DEFAULT_FEATURES: FeatureContent[] = [
     description: 'Gerencie várias empresas numa única conta. Ideal para contabilistas e gestores de múltiplos negócios.',
     color: '#ec4899',
     bgColor: 'rgba(236, 72, 153, 0.1)'
+  },
+  {
+    faIcon: 'fa-robot',
+    title: 'Assistente de IA',
+    description: 'Pergunte por palavras suas como vão as vendas, quem lhe deve ou quanto ISPC tem a pagar. O assistente responde com os dados da sua empresa, gera relatórios e avisa-o dos prazos fiscais.',
+    color: '#6366f1',
+    bgColor: 'rgba(99, 102, 241, 0.1)'
   }
 ];
 
@@ -259,7 +279,7 @@ const DEFAULT_PRIVACY: LegalDocumentContent = {
 
 /** Chaves (landing.cms.<secção>.<chave>) dos itens por omissão, pela mesma ordem. */
 const STAT_KEYS = ['activeCompanies', 'invoicesIssued', 'uptime', 'issueTime'];
-const FEATURE_KEYS = ['fastInvoicing', 'ispcCalculation', 'clientManagement', 'productCatalogue', 'autoSending', 'multiCompany'];
+const FEATURE_KEYS = ['fastInvoicing', 'ispcCalculation', 'clientManagement', 'productCatalogue', 'autoSending', 'multiCompany', 'aiAssistant'];
 const VALUE_KEYS = ['mission', 'vision', 'values'];
 const FAQ_KEYS = ['noInstall', 'ispcUpToDate', 'freeTrial', 'dataSecurity', 'cancelAnytime', 'localSupport'];
 const TERMS_SECTION_KEYS = ['acceptance', 'service', 'userResponsibilities', 'liability', 'changes', 'contact'];
@@ -307,13 +327,34 @@ export class LandingCmsService {
     };
   });
 
+  /** Contagens reais da plataforma (RPC landing_public_stats); null enquanto não carregam. */
+  liveStats = signal<Partial<Record<StatSource, number>> | null>(null);
+
   readonly localizedStats = computed<StatContent[]>(() => {
-    const stats = this.stats();
-    if (!this.useTranslations()) return stats;
-    return mergeTranslated(stats, DEFAULT_STATS, STAT_KEYS, key => ({
-      label: t(`landing.cms.stats.${key}`)
-    }));
+    const stats = this.useTranslations()
+      ? mergeTranslated(this.stats(), DEFAULT_STATS, STAT_KEYS, key => ({
+          label: t(`landing.cms.stats.${key}`)
+        }))
+      : this.stats();
+    return stats.map(stat => ({ ...stat, value: this.statValue(stat) }));
   });
+
+  /** Valor a mostrar: a contagem real nas métricas dinâmicas, o texto escrito nas manuais. */
+  statValue(stat: StatContent): string {
+    const live = stat.source && stat.source !== 'manual' ? this.liveStats()?.[stat.source] : undefined;
+    return typeof live === 'number' ? new Intl.NumberFormat(currentLanguage()).format(live) : stat.value;
+  }
+
+  private async loadLiveStats(): Promise<void> {
+    try {
+      const { data, error } = await this.supabase.client.rpc('landing_public_stats');
+      if (error) throw error;
+      if (data && typeof data === 'object') this.liveStats.set(data as Partial<Record<StatSource, number>>);
+    } catch (err) {
+      // Sem contagens a landing mostra os valores manuais.
+      console.warn('Não foi possível carregar as métricas dinâmicas:', err);
+    }
+  }
 
   readonly localizedFeatures = computed<FeatureContent[]>(() => {
     const features = this.features();
@@ -387,6 +428,7 @@ export class LandingCmsService {
 
   private async loadContentWithTimeout(): Promise<void> {
     this.loading.set(true);
+    void this.loadLiveStats();
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
       const request = this.supabase.client

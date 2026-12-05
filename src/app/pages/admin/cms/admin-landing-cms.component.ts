@@ -10,6 +10,7 @@ import {
   LegalDocumentContent,
   PolicySection,
   StatContent,
+  STAT_SOURCES,
   ValueContent
 } from '../../../core/services/landing-cms.service';
 
@@ -180,7 +181,7 @@ import {
         <div class="flex items-center justify-between border-b border-gray-100 pb-4">
           <div>
             <h3 class="text-xl font-bold text-gray-900">Métricas & Indicadores de Impacto</h3>
-            <p class="text-sm text-gray-500">Configure os contadores numéricos apresentados na barra de estatísticas.</p>
+            <p class="text-sm text-gray-500">Configure os contadores apresentados na barra de estatísticas. As métricas dinâmicas mostram a contagem real da plataforma e actualizam-se sozinhas.</p>
           </div>
           <div class="flex gap-2">
             <button (click)="addStat()" class="bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold px-4 py-2.5 rounded-xl text-sm transition-all">
@@ -200,10 +201,19 @@ import {
                 Remover
               </button>
             </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Origem do Valor</label>
+              <select [(ngModel)]="stat.source" class="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm outline-none">
+                <option *ngFor="let source of statSources" [ngValue]="source.id">{{ source.label }}</option>
+              </select>
+            </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Valor Destaque</label>
-                <input type="text" [(ngModel)]="stat.value" placeholder="ex: 500+" class="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-base font-extrabold text-blue-600 outline-none">
+                <label class="block text-xs font-bold text-gray-600 uppercase mb-1">{{ isLiveStat(stat) ? 'Valor Actual' : 'Valor Destaque' }}</label>
+                <div *ngIf="isLiveStat(stat)" class="w-full px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-base font-extrabold text-emerald-700" title="Contagem real, actualizada automaticamente">
+                  {{ cmsService.statValue(stat) }}
+                </div>
+                <input *ngIf="!isLiveStat(stat)" type="text" [(ngModel)]="stat.value" placeholder="ex: 500+" class="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-base font-extrabold text-blue-600 outline-none">
               </div>
               <div>
                 <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Legenda / Rótulo</label>
@@ -578,6 +588,7 @@ export class AdminLandingCmsComponent implements OnInit {
 
   heroForm!: HeroContent;
   statsForm: StatContent[] = [];
+  readonly statSources = STAT_SOURCES;
   featuresForm: FeatureContent[] = [];
   valuesForm: ValueContent[] = [];
   faqsForm: FaqContent[] = [];
@@ -616,7 +627,7 @@ export class AdminLandingCmsComponent implements OnInit {
     };
     this.heroForm = { ...heroDefaults, ...(this.cmsService.hero() || {}) };
 
-    this.statsForm = (this.cmsService.stats() || []).map(s => ({ ...s }));
+    this.statsForm = (this.cmsService.stats() || []).map(s => ({ ...s, source: s.source || 'manual' }));
     this.featuresForm = (this.cmsService.features() || []).map(f => ({ ...f }));
     this.valuesForm = (this.cmsService.values() || []).map(v => ({ ...v }));
     this.faqsForm = (this.cmsService.faqs() || []).map(f => ({ ...f }));
@@ -670,7 +681,11 @@ export class AdminLandingCmsComponent implements OnInit {
 
   // --- Stats Section ---
   addStat() {
-    this.statsForm.push({ value: '100+', label: 'Novo Indicador' });
+    this.statsForm.push({ value: '100+', label: 'Novo Indicador', source: 'manual' });
+  }
+
+  isLiveStat(stat: StatContent): boolean {
+    return !!stat.source && stat.source !== 'manual';
   }
 
   removeStat(index: number) {

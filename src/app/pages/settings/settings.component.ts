@@ -368,6 +368,9 @@ export class SettingsComponent implements OnInit {
           if (bankAccounts) await this.bankAccountService.saveForCompany(company.id, bankAccounts);
           this.snackBar.open(t('settings.messages.companyUpdated'), t('common.actions.close'), { duration: 3000 });
           await this.companyService.loadCompanies();
+          if (companyData.name && companyData.name !== company.name) {
+            await this.propagateCompanyRename(company.name, companyData.name);
+          }
         } else {
           const newCompany = await this.companyService.createCompany(companyData);
           if (newCompany) {
@@ -393,6 +396,24 @@ export class SettingsComponent implements OnInit {
         this.snackBar.open(friendlyErrorMessage(error, fallback), t('common.actions.close'), { duration: 8000 });
       }
     });
+  }
+
+  /**
+   * O nome da empresa aparece também na lista de utilizadores e, quando a conta
+   * herdou o nome da empresa no registo, no nome da conta (selector de contas,
+   * ecrã de login do subdomínio). Actualiza ambos; uma falha aqui não desfaz a
+   * alteração da empresa.
+   */
+  private async propagateCompanyRename(oldName: string, newName: string): Promise<void> {
+    try {
+      const account = this.accountService.activeAccount();
+      if (account?.is_owner && (account.name || '').trim() === oldName.trim()) {
+        await this.accountService.updateAccountName(newName);
+      }
+      await this.loadUsers();
+    } catch (error) {
+      console.warn('Não foi possível propagar o novo nome da empresa:', error);
+    }
   }
 
   /** Erros de limite/funcionalidade do plano levantados pelos triggers de subscrição. */

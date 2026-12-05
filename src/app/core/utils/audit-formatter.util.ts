@@ -87,7 +87,22 @@ const KNOWN_FIELDS = new Set([
   'new_name',
   'slug',
   'rule_type',
-  'activity_type_id'
+  'activity_type_id',
+  'id',
+  'user_id',
+  'new_role',
+  'changes',
+  'section',
+  'content',
+  'title',
+  'discount_type',
+  'discount_value',
+  'max_uses',
+  'source',
+  'voucher',
+  'company',
+  'province',
+  'district'
 ]);
 
 /** Valores com tradução em audit.values.<valor> (os valores em si vêm da base de dados). */
@@ -146,10 +161,42 @@ function normalizeAuditKey(key: string): string {
 /** Formata datas ISO; por omissão DD/MM/AAAA (as páginas da empresa passam o formato de Configurações > Sistema). */
 export type AuditDateFormatter = (iso: string) => string;
 
-export function formatAuditValue(key: string, val: any, formatDate?: AuditDateFormatter): string {
+/**
+ * Troca um valor técnico (ex.: o UUID de uma empresa ou utilizador) pelo nome
+ * correspondente; devolve undefined quando não o conhece.
+ */
+export type AuditValueResolver = (key: string, value: unknown) => string | undefined;
+
+const MAX_NESTED_DEPTH = 3;
+const MAX_SUMMARY_LENGTH = 160;
+
+function isEmptyAuditValue(val: unknown): boolean {
+  return val === null || val === undefined || val === ''
+    || (Array.isArray(val) && val.length === 0)
+    || (typeof val === 'object' && !Array.isArray(val) && Object.keys(val as object).length === 0);
+}
+
+/** Resumo legível de um objecto dentro de uma lista: "Rótulo: valor · Rótulo: valor". */
+function summarizeAuditObject(obj: Record<string, any>, formatDate?: AuditDateFormatter, resolve?: AuditValueResolver): string {
+  const text = Object.entries(obj)
+    .filter(([, v]) => !isEmptyAuditValue(v))
+    .map(([k, v]) => {
+      const value = typeof v === 'object'
+        ? (Array.isArray(v) ? v.length.toString() : summarizeAuditObject(v, formatDate, resolve))
+        : formatAuditValue(k, v, formatDate, resolve);
+      return `${formatAuditLabel(k)}: ${value}`;
+    })
+    .join(' · ');
+  return text.length > MAX_SUMMARY_LENGTH ? `${text.slice(0, MAX_SUMMARY_LENGTH - 1)}…` : text;
+}
+
+export function formatAuditValue(key: string, val: any, formatDate?: AuditDateFormatter, resolve?: AuditValueResolver): string {
   if (val === null || val === undefined || val === '') {
     return '—';
   }
+
+  const resolved = resolve?.(key, val);
+  if (resolved) return resolved;
 
   const normalizedKey = normalizeAuditKey(key);
 
@@ -206,7 +253,11 @@ export function formatAuditLabel(key: string): string {
   return normalizedKey.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
-export function formatAuditDetails(rawDetails: any, formatDate?: AuditDateFormatter): FormattedAuditItem[] {
+export function formatAuditDetails(
+  rawDetails: any,
+  formatDate?: AuditDateFormatter,
+  resolve?: AuditValueResolver
+): FormattedAuditItem[] {
   if (!rawDetails) return [];
 
   let details = rawDetails;
@@ -223,6 +274,7 @@ export function formatAuditDetails(rawDetails: any, formatDate?: AuditDateFormat
   }
 
   const items: FormattedAuditItem[] = [];
+  const format = (key: string, val: any) => formatAuditValue(key, val, formatDate, resolve);
 
   // 1. Check if updates and/or old are present
   const updates = details.updates;
@@ -231,22 +283,16 @@ export function formatAuditDetails(rawDetails: any, formatDate?: AuditDateFormat
   if (updates && typeof updates === 'object') {
     for (const [key, newVal] of Object.entries(updates)) {
       const oldVal = oldValues && typeof oldValues === 'object' ? oldValues[key] : undefined;
-      if (oldVal !== undefined) {
+      if (oldVal !== undefined && typeof oldVal !== 'object' && typeof newVal !== 'object') {
         items.push({
           label: formatAuditLabel(key),
-          value: t('audit.formatter.changeFromTo', {
-            old: formatAuditValue(key, oldVal, formatDate),
-            new: formatAuditValue(key, newVal, formatDate)
-          }),
+          value: t('audit.formatter.changeFromTo', { old: format(key, oldVal), new: format(key, newVal) }),
           isChange: true,
-          oldValue: formatAuditValue(key, oldVal, formatDate),
-          newValue: formatAuditValue(key, newVal, formatDate)
+          oldValue: format(key, oldVal),
+          newValue: format(key, newVal)
         });
       } else {
-        items.push({
-          label: formatAuditLabel(key),
-          value: formatAuditValue(key, newVal, formatDate)
-        });
+        pushAuditItems(items, formatAuditLabel(key), key, newVal, format, formatDate, resolve, 1);
       }
     }
   }
@@ -254,29 +300,55 @@ export function formatAuditDetails(rawDetails: any, formatDate?: AuditDateFormat
   // 2. Add other fields in details (excluding 'updates' and 'old')
   for (const [key, val] of Object.entries(details)) {
     if (key === 'updates' || key === 'old') continue;
-
-    if (val !== null && typeof val === 'object' && !Array.isArray(val)) {
-      // Nested object
-      for (const [subKey, subVal] of Object.entries(val)) {
-        items.push({
-          label: `${formatAuditLabel(key)}: ${formatAuditLabel(subKey)}`,
-          value: formatAuditValue(subKey, subVal, formatDate)
-        });
-      }
-    } else if (Array.isArray(val)) {
-      items.push({
-        label: formatAuditLabel(key),
-        value: val.map(item => typeof item === 'object' ? JSON.stringify(item) : formatAuditValue(key, item, formatDate)).join(', ')
-      });
-    } else {
-      items.push({
-        label: formatAuditLabel(key),
-        value: formatAuditValue(key, val, formatDate)
-      });
-    }
+    pushAuditItems(items, formatAuditLabel(key), key, val, format, formatDate, resolve, 1);
   }
 
   return items;
+}
+
+/**
+ * Acrescenta um campo à lista. Objectos são abertos campo a campo (sem os
+ * valores vazios) e listas de objectos ficam com uma linha por elemento, para
+ * nunca aparecer JSON nem "[object Object]" nos detalhes.
+ */
+function pushAuditItems(
+  items: FormattedAuditItem[],
+  label: string,
+  key: string,
+  val: any,
+  format: (key: string, val: any) => string,
+  formatDate: AuditDateFormatter | undefined,
+  resolve: AuditValueResolver | undefined,
+  depth: number
+): void {
+  if (Array.isArray(val)) {
+    if (val.some(item => item !== null && typeof item === 'object')) {
+      val.forEach((item, index) => {
+        const value = item !== null && typeof item === 'object'
+          ? summarizeAuditObject(item, formatDate, resolve)
+          : format(key, item);
+        if (value) items.push({ label: `${label} ${index + 1}`, value });
+      });
+    } else {
+      items.push({ label, value: val.length ? val.map(item => format(key, item)).join(', ') : '—' });
+    }
+    return;
+  }
+
+  if (val !== null && typeof val === 'object') {
+    if (depth >= MAX_NESTED_DEPTH) {
+      const value = summarizeAuditObject(val, formatDate, resolve);
+      if (value) items.push({ label, value });
+      return;
+    }
+    for (const [subKey, subVal] of Object.entries(val)) {
+      if (isEmptyAuditValue(subVal)) continue;
+      pushAuditItems(items, `${label}: ${formatAuditLabel(subKey)}`, subKey, subVal, format, formatDate, resolve, depth + 1);
+    }
+    return;
+  }
+
+  items.push({ label, value: format(key, val) });
 }
 
 export interface AuditCategory {

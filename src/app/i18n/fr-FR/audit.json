@@ -153,7 +153,22 @@
     "slug": "Adresse du compte",
     "rule_type": "Type de règle",
     "activity_type_id": "Type d'activité",
-    "old_status": "Statut précédent"
+    "old_status": "Statut précédent",
+    "id": "Identifiant",
+    "user_id": "Utilisateur",
+    "new_role": "Nouveau rôle",
+    "changes": "Modifications",
+    "section": "Section",
+    "content": "Contenu",
+    "title": "Titre",
+    "discount_type": "Type de remise",
+    "discount_value": "Valeur de la remise",
+    "max_uses": "Limite d’utilisations",
+    "source": "Origine",
+    "voucher": "Bon",
+    "company": "Entreprise / Contribuable",
+    "province": "Province",
+    "district": "District"
   },
   "values": {
     "deactivated": "Désactivé",

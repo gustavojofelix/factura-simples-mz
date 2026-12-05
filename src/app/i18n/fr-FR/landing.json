@@ -214,6 +214,10 @@
       "multiCompany": {
         "title": "Plusieurs entreprises",
         "description": "Gérez plusieurs entreprises dans un seul compte. Idéal pour les comptables et les gestionnaires de plusieurs activités."
+      },
+      "aiAssistant": {
+        "title": "Assistant IA",
+        "description": "Demandez avec vos propres mots où en sont les ventes, qui vous doit de l’argent ou combien d’ISPC est à payer. L’assistant répond à partir des données de votre entreprise, génère des rapports et vous rappelle les échéances fiscales."
       }
     },
     "values": {

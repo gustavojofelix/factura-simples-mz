@@ -105,7 +105,8 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
                 <th class="px-6 py-4 w-44">Empresa</th>
                 <th class="px-6 py-4">Acção</th>
                 <th class="px-6 py-4 w-44">Categoria</th>
-                <th class="px-6 py-4 w-20 text-center">Detalhes</th>
+                <th class="px-6 py-4 w-40">Detalhes</th>
+                <th class="px-6 py-4 w-20 text-center">Histórico</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 text-gray-700 text-sm">
@@ -127,6 +128,9 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
                     {{ getCategoryLabel(log.category) }}
                   </span>
                 </td>
+                <td class="px-6 py-4 text-xs font-mono text-gray-500 truncate max-w-[150px]" [title]="log.entity_name || '—'">
+                  {{ log.entity_name || '—' }}
+                </td>
                 <td class="px-6 py-4 text-center">
                   <button (click)="viewDetails(log)" class="text-blue-600 hover:text-blue-800 font-bold transition-all text-xs">
                     Ver
@@ -134,7 +138,7 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
                 </td>
               </tr>
               <tr *ngIf="filteredLogs().length === 0 && !loadError()">
-                <td colspan="6" class="px-6 py-12 text-center text-gray-400">
+                <td colspan="7" class="px-6 py-12 text-center text-gray-400">
                   Nenhum registo de auditoria encontrado.
                 </td>
               </tr>
@@ -154,89 +158,95 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
       </div>
     </div>
 
-    <!-- Details Slide-over -->
-    <div *ngIf="selectedLog" class="fixed inset-0 z-50 overflow-hidden">
-      <div class="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity" (click)="closeDetails()"></div>
-      <div class="fixed inset-y-0 right-0 max-w-lg w-full bg-white shadow-2xl flex flex-col transform transition-transform animate-in slide-in-from-right duration-300">
+    <!-- Details Modal (mesma apresentação da auditoria do front office) -->
+    <div *ngIf="selectedLog" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4" (click)="closeDetails()">
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden" (click)="$event.stopPropagation()">
         <div class="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
           <div>
-            <h3 class="text-xl font-bold text-gray-800 font-serif uppercase tracking-tight">Atividade do Sistema</h3>
+            <h3 class="text-lg font-bold text-gray-800">Histórico da Actividade</h3>
             <p class="text-xs text-gray-500 font-medium">{{ selectedLog.created_at | date:'dd/MM/yyyy HH:mm:ss':'+0200' }}</p>
           </div>
-          <button (click)="closeDetails()" class="text-gray-400 hover:text-gray-600 transition-colors">
+          <button (click)="closeDetails()" class="text-gray-400 hover:text-gray-600 focus:outline-none">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto p-6 space-y-6">
-          <div class="grid grid-cols-1 gap-4">
-            <div class="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-3">
-              <div>
-                <span class="text-[10px] font-bold text-gray-400 uppercase">Utilizador</span>
-                <p class="font-semibold text-gray-800 truncate text-sm">{{ getUserName(selectedLog) }}</p>
-              </div>
-              <div>
-                <span class="text-[10px] font-bold text-gray-400 uppercase">E-mail</span>
-                <p class="font-semibold text-gray-800 truncate text-sm" [title]="selectedLog.user_email || ''">{{ selectedLog.user_email || '—' }}</p>
-              </div>
-              <div>
-                <span class="text-[10px] font-bold text-gray-400 uppercase">Acção</span>
-                <p class="font-bold text-blue-600 text-sm">{{ selectedLog.action }}</p>
-              </div>
-              <div>
-                <span class="text-[10px] font-bold text-gray-400 uppercase">Empresa Relacionada</span>
-                <p class="font-semibold text-gray-800 text-sm">{{ selectedLog.company?.name || '—' }}</p>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <span class="text-[10px] font-bold text-gray-400 uppercase">Endereço IP</span>
-                  <p class="font-semibold text-gray-800 text-xs">{{ selectedLog.ip_address || '—' }}</p>
+        <div class="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+          <div class="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <span class="text-[10px] font-bold text-gray-400 uppercase">Utilizador</span>
+              <p class="font-semibold text-gray-800 mt-0.5 truncate">{{ getUserName(selectedLog) }}</p>
+            </div>
+            <div>
+              <span class="text-[10px] font-bold text-gray-400 uppercase">E-mail</span>
+              <p class="font-semibold text-gray-800 mt-0.5 truncate" [title]="selectedLog.user_email || ''">{{ selectedLog.user_email || '—' }}</p>
+            </div>
+            <div>
+              <span class="text-[10px] font-bold text-gray-400 uppercase">Endereço IP</span>
+              <p class="font-semibold text-gray-800 mt-0.5">{{ selectedLog.ip_address || '—' }}</p>
+            </div>
+            <div>
+              <span class="text-[10px] font-bold text-gray-400 uppercase">Categoria</span>
+              <p class="mt-0.5">
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border" [ngClass]="getCategoryBadge(selectedLog.category)">
+                  {{ getCategoryLabel(selectedLog.category) }}
+                </span>
+              </p>
+            </div>
+            <div>
+              <span class="text-[10px] font-bold text-gray-400 uppercase">Acção Realizada</span>
+              <p class="font-semibold text-gray-800 mt-0.5">{{ selectedLog.action }}</p>
+            </div>
+            <div>
+              <span class="text-[10px] font-bold text-gray-400 uppercase">Empresa / Contribuinte</span>
+              <p class="font-semibold text-gray-800 mt-0.5 truncate" [title]="selectedLog.company?.name || ''">
+                {{ selectedLog.company?.name || '—' }}
+                <span *ngIf="selectedLog.company?.nuit" class="font-normal text-gray-500 text-xs">(NUIT: {{ selectedLog.company.nuit }})</span>
+              </p>
+            </div>
+            <div *ngIf="selectedLog.entity_name">
+              <span class="text-[10px] font-bold text-gray-400 uppercase">Detalhes</span>
+              <p class="font-semibold text-gray-800 mt-0.5 font-mono text-xs break-words">{{ selectedLog.entity_name }}</p>
+            </div>
+            <div *ngIf="selectedLog.entity_id">
+              <span class="text-[10px] font-bold text-gray-400 uppercase">ID da Entidade</span>
+              <p class="font-semibold text-gray-800 mt-0.5 font-mono text-[10px] truncate" [title]="selectedLog.entity_id">{{ selectedLog.entity_id }}</p>
+            </div>
+          </div>
+
+          <div class="border-t border-gray-100 pt-4 space-y-3">
+            <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Dados da Atividade</span>
+
+            <div *ngIf="selectedDetails.length === 0" class="text-xs text-gray-500 italic bg-gray-50 p-4 rounded-xl border border-gray-100">
+              Nenhum detalhe adicional registado para esta acção.
+            </div>
+
+            <div *ngIf="selectedDetails.length > 0" class="bg-gray-50 rounded-xl border border-gray-100 divide-y divide-gray-100 overflow-hidden text-sm">
+              <div *ngFor="let item of selectedDetails" class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 hover:bg-white transition-colors">
+                <span class="text-xs font-semibold text-gray-500 sm:max-w-[45%]">{{ item.label }}</span>
+                <div *ngIf="item.isChange" class="flex items-center space-x-2 text-xs font-medium">
+                  <span class="px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-100 line-through">{{ item.oldValue }}</span>
+                  <span class="text-gray-400">&rarr;</span>
+                  <span class="px-2 py-0.5 rounded bg-green-50 text-green-700 border border-green-200 font-semibold">{{ item.newValue }}</span>
                 </div>
-                <div>
-                  <span class="text-[10px] font-bold text-gray-400 uppercase">Categoria</span>
-                  <p class="mt-0.5">
-                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border" [ngClass]="getCategoryBadge(selectedLog.category)">
-                      {{ getCategoryLabel(selectedLog.category) }}
-                    </span>
-                  </p>
-                </div>
+                <span *ngIf="!item.isChange" class="text-xs font-bold text-gray-800 sm:text-right break-words min-w-0">{{ item.value }}</span>
               </div>
             </div>
 
-            <div class="space-y-3">
-              <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Detalhes da Atividade</span>
-
-              <div *ngIf="getFormattedDetails(selectedLog.details).length === 0" class="text-xs text-gray-500 italic bg-gray-50 p-4 rounded-xl border border-gray-100">
-                Nenhum detalhe adicional registado para esta acção.
-              </div>
-
-              <div *ngIf="getFormattedDetails(selectedLog.details).length > 0" class="bg-gray-50 rounded-xl border border-gray-100 divide-y divide-gray-100 overflow-hidden text-sm">
-                <div *ngFor="let item of getFormattedDetails(selectedLog.details)" class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 hover:bg-white transition-colors">
-                  <span class="text-xs font-semibold text-gray-500">{{ item.label }}</span>
-                  <div *ngIf="item.isChange" class="flex items-center space-x-2 text-xs font-medium">
-                    <span class="px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-100 line-through">{{ item.oldValue }}</span>
-                    <span class="text-gray-400">&rarr;</span>
-                    <span class="px-2 py-0.5 rounded bg-green-50 text-green-700 border border-green-200 font-semibold">{{ item.newValue }}</span>
-                  </div>
-                  <span *ngIf="!item.isChange" class="text-xs font-bold text-gray-800">{{ item.value }}</span>
-                </div>
-              </div>
-
-              <!-- Collapsible JSON for technical diagnostics -->
-              <details *ngIf="selectedLog.details" class="mt-3 group">
-                <summary class="text-[11px] font-medium text-gray-400 hover:text-gray-600 cursor-pointer select-none transition-colors">
-                  Ver dados técnicos brutos (JSON)
-                </summary>
-                <pre class="mt-2 bg-slate-900 text-green-400 p-3 rounded-xl text-[11px] font-mono overflow-x-auto whitespace-pre-wrap">{{ selectedLog.details | json }}</pre>
-              </details>
-            </div>
+            <!-- Collapsible JSON for technical diagnostics -->
+            <details *ngIf="selectedLog.details" class="mt-3 group">
+              <summary class="text-[11px] font-medium text-gray-400 hover:text-gray-600 cursor-pointer select-none transition-colors">
+                Ver dados técnicos brutos (JSON)
+              </summary>
+              <pre class="mt-2 bg-slate-900 text-green-400 p-3 rounded-xl text-[11px] font-mono overflow-x-auto whitespace-pre-wrap">{{ selectedLog.details | json }}</pre>
+            </details>
           </div>
         </div>
 
-        <div class="p-6 border-t border-gray-100 bg-gray-50 flex justify-end">
-          <button (click)="closeDetails()" class="px-6 py-2 bg-gray-200 text-gray-700 hover:bg-gray-300 font-semibold text-sm rounded-xl transition-all">
+        <div class="p-6 bg-gray-50 border-t border-gray-100 flex justify-end">
+          <button (click)="closeDetails()" class="px-6 py-2 bg-gray-200 text-gray-700 rounded-xl hover:bg-gray-300 font-semibold text-sm transition-all focus:outline-none">
             Fechar
           </button>
         </div>
@@ -271,6 +281,7 @@ export class AdminAuditLogsComponent implements OnInit {
 
   // Dialog state
   selectedLog: any = null;
+  selectedDetails: FormattedAuditItem[] = [];
 
   // Todas as categorias efectivamente escritas no registo (cliente e triggers).
   categories = [
@@ -424,11 +435,24 @@ export class AdminAuditLogsComponent implements OnInit {
 
   viewDetails(log: any) {
     this.selectedLog = log;
+    this.selectedDetails = formatAuditDetails(log.details, undefined, this.resolveAuditValue);
   }
 
   closeDetails() {
     this.selectedLog = null;
+    this.selectedDetails = [];
   }
+
+  /** Mostra o nome da empresa ou do utilizador em vez do identificador técnico (UUID). */
+  private resolveAuditValue = (_key: string, value: unknown): string | undefined => {
+    if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+      return undefined;
+    }
+    const company = this.companies.find(c => c.id === value);
+    if (company) return company.nuit ? `${company.name} (NUIT: ${company.nuit})` : company.name;
+    const profile = this.userProfiles()[value];
+    return profile ? (profile.full_name || profile.email) : undefined;
+  };
 
   getCategoryLabel(category: string): string {
     const found = this.categories.find(c => c.id === category);
@@ -456,7 +480,7 @@ export class AdminAuditLogsComponent implements OnInit {
     const data = await this.fetchAllForExport();
     if (data.length === 0) return;
 
-    const headers = ['Data/Hora', 'Utilizador', 'E-mail', 'Empresa', 'NUIT', 'Acção', 'Categoria', 'IP', 'Detalhes'];
+    const headers = ['Data/Hora', 'Utilizador', 'E-mail', 'Empresa', 'NUIT', 'Acção', 'Categoria', 'Detalhes', 'IP', 'Dados da Atividade'];
 
     const rows = data.map(l => [
       `"${new Date(l.created_at).toLocaleString('pt-MZ')}"`,
@@ -466,8 +490,9 @@ export class AdminAuditLogsComponent implements OnInit {
       `"${l.company?.nuit || ''}"`,
       `"${l.action.replace(/"/g, '""')}"`,
       `"${this.getCategoryLabel(l.category)}"`,
+      `"${(l.entity_name || '').replace(/"/g, '""')}"`,
       `"${l.ip_address || ''}"`,
-      `"${JSON.stringify(l.details || {}).replace(/"/g, '""')}"`
+      `"${formatAuditDetails(l.details, undefined, this.resolveAuditValue).map(i => `${i.label}: ${i.value}`).join(' | ').replace(/"/g, '""')}"`
     ]);
 
     const csvContent = '\uFEFF'
@@ -504,9 +529,5 @@ export class AdminAuditLogsComponent implements OnInit {
       this.loadError.set(error?.message || 'Não foi possível exportar o histórico.');
     }
     return all;
-  }
-
-  getFormattedDetails(details: any): FormattedAuditItem[] {
-    return formatAuditDetails(details);
   }
 }
