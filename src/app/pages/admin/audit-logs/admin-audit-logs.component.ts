@@ -15,6 +15,7 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
         <div>
           <h2 class="text-2xl font-bold text-gray-800">Histórico Global de Auditoria</h2>
           <p class="text-xs text-gray-500 font-medium">Acompanhe todas as atividades dos utilizadores e alterações no sistema globalmente</p>
+          <p class="text-xs text-gray-400 mt-0.5">Os dados internos e financeiros das empresas não são apresentados.</p>
         </div>
         <button (click)="exportCSV()" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors flex items-center space-x-2 text-sm font-semibold">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -117,8 +118,8 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
                 <td class="px-6 py-4 truncate max-w-[180px]" [title]="log.user_email || ''">
                   {{ getUserName(log) }}
                 </td>
-                <td class="px-6 py-4 truncate max-w-[160px]" [title]="log.company?.name || 'Sem Empresa'">
-                  {{ log.company?.name || '—' }}
+                <td class="px-6 py-4 truncate max-w-[160px]" [title]="log.company_name || 'Sem Empresa'">
+                  {{ log.company_name || '—' }}
                 </td>
                 <td class="px-6 py-4 font-semibold text-gray-800">
                   {{ log.action }}
@@ -128,8 +129,9 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
                     {{ getCategoryLabel(log.category) }}
                   </span>
                 </td>
-                <td class="px-6 py-4 text-xs font-mono text-gray-500 truncate max-w-[150px]" [title]="log.entity_name || '—'">
-                  {{ log.entity_name || '—' }}
+                <td class="px-6 py-4 text-xs font-mono text-gray-500 truncate max-w-[150px]" [title]="log.content_hidden ? reservedHint : (log.entity_name || '—')">
+                  <span *ngIf="log.content_hidden" class="font-sans italic text-gray-400">Reservado</span>
+                  <ng-container *ngIf="!log.content_hidden">{{ log.entity_name || '—' }}</ng-container>
                 </td>
                 <td class="px-6 py-4 text-center">
                   <button (click)="viewDetails(log)" class="text-blue-600 hover:text-blue-800 font-bold transition-all text-xs">
@@ -201,9 +203,9 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
             </div>
             <div>
               <span class="text-[10px] font-bold text-gray-400 uppercase">Empresa / Contribuinte</span>
-              <p class="font-semibold text-gray-800 mt-0.5 truncate" [title]="selectedLog.company?.name || ''">
-                {{ selectedLog.company?.name || '—' }}
-                <span *ngIf="selectedLog.company?.nuit" class="font-normal text-gray-500 text-xs">(NUIT: {{ selectedLog.company.nuit }})</span>
+              <p class="font-semibold text-gray-800 mt-0.5 truncate" [title]="selectedLog.company_name || ''">
+                {{ selectedLog.company_name || '—' }}
+                <span *ngIf="selectedLog.company_nuit" class="font-normal text-gray-500 text-xs">(NUIT: {{ selectedLog.company_nuit }})</span>
               </p>
             </div>
             <div *ngIf="selectedLog.entity_name">
@@ -219,7 +221,11 @@ import { formatAuditDetails, FormattedAuditItem } from '../../../core/utils/audi
           <div class="border-t border-gray-100 pt-4 space-y-3">
             <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Dados da Atividade</span>
 
-            <div *ngIf="selectedDetails.length === 0" class="text-xs text-gray-500 italic bg-gray-50 p-4 rounded-xl border border-gray-100">
+            <div *ngIf="selectedLog.content_hidden" class="text-xs text-gray-600 bg-amber-50 p-4 rounded-xl border border-amber-100">
+              {{ reservedHint }}
+            </div>
+
+            <div *ngIf="!selectedLog.content_hidden && selectedDetails.length === 0" class="text-xs text-gray-500 italic bg-gray-50 p-4 rounded-xl border border-gray-100">
               Nenhum detalhe adicional registado para esta acção.
             </div>
 
@@ -278,6 +284,8 @@ export class AdminAuditLogsComponent implements OnInit {
   // Pagination state
   currentPage = signal(1);
   pageSize = signal(10);
+
+  readonly reservedHint = 'Dados internos da empresa: o conteúdo desta actividade só é visível para a própria empresa.';
 
   // Dialog state
   selectedLog: any = null;
@@ -353,8 +361,9 @@ export class AdminAuditLogsComponent implements OnInit {
   /** Consulta com todos os filtros activos, para o intervalo [from, to]. */
   private buildQuery(from: number, to: number) {
     let query = this.supabase.db
-      .from('audit_logs')
-      .select(`*, company:companies(id, name, nuit)`, { count: 'exact' })
+      // Vista que omite os dados internos/financeiros das empresas (details e entity_name).
+      .from('admin_audit_logs')
+      .select('*', { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(from, to);
 
@@ -486,11 +495,11 @@ export class AdminAuditLogsComponent implements OnInit {
       `"${new Date(l.created_at).toLocaleString('pt-MZ')}"`,
       `"${this.getUserName(l).replace(/"/g, '""')}"`,
       `"${l.user_email || ''}"`,
-      `"${(l.company?.name || '').replace(/"/g, '""')}"`,
-      `"${l.company?.nuit || ''}"`,
+      `"${(l.company_name || '').replace(/"/g, '""')}"`,
+      `"${l.company_nuit || ''}"`,
       `"${l.action.replace(/"/g, '""')}"`,
       `"${this.getCategoryLabel(l.category)}"`,
-      `"${(l.entity_name || '').replace(/"/g, '""')}"`,
+      `"${(l.content_hidden ? 'Reservado' : (l.entity_name || '')).replace(/"/g, '""')}"`,
       `"${l.ip_address || ''}"`,
       `"${formatAuditDetails(l.details, undefined, this.resolveAuditValue).map(i => `${i.label}: ${i.value}`).join(' | ').replace(/"/g, '""')}"`
     ]);

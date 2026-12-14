@@ -7,6 +7,8 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Capacitor } from '@capacitor/core';
 import { Router } from '@angular/router';
+import { environment } from '../../../environments/environment';
+import { POS_STANDALONE } from '../../core/config/pos-standalone';
 import {
   PosClientRef,
   PosDocument,
@@ -391,6 +393,7 @@ export class PosComponent implements OnInit, OnDestroy {
   }
 
   private readonly router = inject(Router);
+  private readonly standalone = inject(POS_STANDALONE);
 
   openBackOffice() {
     // Na app nativa o back-office está na mesma app (não há separadores).
@@ -398,7 +401,9 @@ export class PosComponent implements OnInit, OnDestroy {
       this.router.navigate(['/configuracoes'], { queryParams: { tab: 'pos' } });
       return;
     }
-    window.open('/#/configuracoes?tab=pos', '_blank');
+    // Na aplicação POS (domínio próprio) a gestão ainda está no ISPC Fácil.
+    const origin = this.standalone ? `https://${environment.rootDomain}` : '';
+    window.open(`${origin}/#/configuracoes?tab=pos`, '_blank');
   }
 
   async refreshCatalog() {

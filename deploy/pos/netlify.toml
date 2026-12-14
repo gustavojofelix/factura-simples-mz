@@ -1,0 +1,26 @@
+# Site Netlify da aplicação POS (domínio próprio).
+#
+# No Netlify: novo site a partir deste mesmo repositório, com
+#   Base directory:    (vazio = raiz do repositório)
+#   Package directory: deploy/pos
+# O Netlify lê este ficheiro em vez do netlify.toml da raiz (que é o do ISPC Fácil).
+# Os caminhos abaixo são relativos à raiz do repositório.
+
+[build]
+  command = "npm run build:pos"
+  publish = "dist/pos/browser"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+    Content-Security-Policy = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -1,0 +1,10 @@
+/* Aplicação POS (projecto Angular `pos`). */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/pos",
+    "types": ["node"]
+  },
+  "files": ["src/main.pos.ts"],
+  "include": ["src/**/*.d.ts"]
+}

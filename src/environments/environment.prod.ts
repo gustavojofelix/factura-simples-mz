@@ -6,6 +6,9 @@ export const environment = {
   // os browsers não partilham cookies em .localhost, por isso a sessão perdia-se.
   // Requer o DNS wildcard (*.ispcfacil.com) e o certificado wildcard no Netlify.
   subdomainRouting: true,
+  // Origem da aplicação POS no seu próprio domínio (ex.: "https://pos.exemplo.com").
+  // Vazio = o POS abre dentro desta aplicação, em /pos (comportamento actual).
+  posOrigin: "",
   // Cloudflare Turnstile (anti-robôs no registo, login e recuperação). Vazio =
   // desligado. A mesma verificação tem de estar activa no Supabase
   // (Authentication → Attack Protection), com a chave secreta correspondente.

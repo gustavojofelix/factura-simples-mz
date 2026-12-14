@@ -82,6 +82,76 @@
       "root": "",
       "schematics": {},
       "sourceRoot": "src"
+    },
+    "pos": {
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "configurations": {
+            "development": {
+              "extractLicenses": false,
+              "namedChunks": true,
+              "optimization": false,
+              "sourceMap": true
+            },
+            "production": {
+              "aot": true,
+              "extractLicenses": true,
+              "namedChunks": false,
+              "optimization": true,
+              "outputHashing": "all",
+              "sourceMap": false,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.prod.ts"
+                }
+              ]
+            }
+          },
+          "options": {
+            "assets": [
+              "src/assets"
+            ],
+            "index": {
+              "input": "src/index.pos.html",
+              "output": "index.html"
+            },
+            "browser": "src/main.pos.ts",
+            "outputPath": "dist/pos",
+            "polyfills": [
+              "zone.js"
+            ],
+            "scripts": [],
+            "styles": [
+              "src/global_styles.css",
+              "src/theme.scss"
+            ],
+            "tsConfig": "tsconfig.pos.json"
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "development": {
+              "buildTarget": "pos:build:development"
+            },
+            "production": {
+              "buildTarget": "pos:build:production"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4300
+          }
+        }
+      },
+      "prefix": "app",
+      "projectType": "application",
+      "root": "",
+      "schematics": {},
+      "sourceRoot": "src"
     }
   },
   "version": 1

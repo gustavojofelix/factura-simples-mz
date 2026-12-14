@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import { Capacitor } from '@capacitor/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -113,7 +114,7 @@ export class PosAdminComponent {
   sessions = signal<PosSessionRow[]>([]);
 
   isRestaurant = computed(() => this.businessType() === 'restaurant');
-  posUrl = computed(() => `${window.location.origin}/pos`);
+  posUrl = computed(() => environment.posOrigin || `${window.location.origin}/pos`);
   filteredProducts = computed(() => {
     const term = this.productSearch().trim().toLowerCase();
     return this.products().filter(p => !term || p.name.toLowerCase().includes(term) || p.code.toLowerCase().includes(term));
@@ -186,7 +187,7 @@ export class PosAdminComponent {
       this.router.navigate(['/pos']);
       return;
     }
-    window.open('/pos', '_blank');
+    window.open(environment.posOrigin || '/pos', '_blank');
   }
 
   // ---------- Geral ----------
