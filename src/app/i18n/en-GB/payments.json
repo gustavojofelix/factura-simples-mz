@@ -70,7 +70,8 @@
     "enterPinBefore": "Please enter your",
     "enterPinAfter": "PIN to confirm the payment.",
     "autoActivate": "The plan will be activated automatically once the payment is confirmed.",
-    "failed": "The payment was not completed (cancelled, insufficient balance or timed out). You can close and try again.",
+    "failed": "The payment was not completed (cancelled or insufficient balance). You can close and try again.",
+    "delayed": "We have not received the payment confirmation yet. If you have already been charged, do not pay again: keep the reference below and contact support.",
     "waiting": "Waiting for payment confirmation...",
     "reference": "Reference:",
     "cycles": {

@@ -248,6 +248,9 @@ export interface PaymentDialogData {
           @if (paymentFailed()) {
             <p class="text-sm text-red-400 font-semibold">{{ 'payments.subscription.failed' | t }}</p>
           } @else {
+            @if (paymentDelayed()) {
+              <p class="text-sm text-amber-300 font-semibold">{{ 'payments.subscription.delayed' | t }}</p>
+            }
             <div class="flex items-center gap-2 text-xs text-slate-400">
               <mat-spinner diameter="14"></mat-spinner>
               <span>{{ 'payments.subscription.waiting' | t }}</span>
@@ -294,9 +297,12 @@ export class PaymentDialogComponent implements OnInit, OnDestroy {
   pushSent = signal(false);
   referenceCode = signal('');
   paymentFailed = signal(false);
+  /** Sem confirmação ao fim de POLL_TIMEOUT_MS: o valor pode já ter sido debitado, por isso não é uma falha. */
+  paymentDelayed = signal(false);
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private pollStartedAt = 0;
   private static readonly POLL_INTERVAL_MS = 4000;
+  private static readonly SLOW_POLL_INTERVAL_MS = 15000;
   private static readonly POLL_TIMEOUT_MS = 3 * 60 * 1000;
 
   voucherInput = '';
@@ -372,11 +378,13 @@ export class PaymentDialogComponent implements OnInit, OnDestroy {
         return;
       }
       if (Date.now() - this.pollStartedAt >= PaymentDialogComponent.POLL_TIMEOUT_MS) {
-        this.pollTimer = null;
-        this.paymentFailed.set(true);
-        return;
+        this.paymentDelayed.set(true);
       }
-      this.pollTimer = setTimeout(tick, PaymentDialogComponent.POLL_INTERVAL_MS);
+      // O diálogo pode ter sido fechado durante o pedido acima.
+      if (this.pollTimer === null) return;
+      this.pollTimer = setTimeout(tick, this.paymentDelayed()
+        ? PaymentDialogComponent.SLOW_POLL_INTERVAL_MS
+        : PaymentDialogComponent.POLL_INTERVAL_MS);
     };
     this.pollTimer = setTimeout(tick, PaymentDialogComponent.POLL_INTERVAL_MS);
   }
@@ -520,6 +528,7 @@ export class PaymentDialogComponent implements OnInit, OnDestroy {
       // polling closes the dialog with true as soon as that happens.
       this.referenceCode.set(result.referenceCode || '');
       this.paymentFailed.set(false);
+      this.paymentDelayed.set(false);
       this.pushSent.set(true);
       if (result.referenceCode) this.startPolling(result.referenceCode);
     } else {

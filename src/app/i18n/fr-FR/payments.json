@@ -70,7 +70,8 @@
     "enterPinBefore": "Veuillez saisir votre code PIN",
     "enterPinAfter": "pour confirmer le paiement.",
     "autoActivate": "La formule sera activée automatiquement après la confirmation du paiement.",
-    "failed": "Le paiement n'a pas abouti (annulé, solde insuffisant ou délai dépassé). Vous pouvez fermer et réessayer.",
+    "failed": "Le paiement n'a pas abouti (annulé ou solde insuffisant). Vous pouvez fermer et réessayer.",
+    "delayed": "Nous n'avons pas encore reçu la confirmation du paiement. Si le montant a déjà été débité, ne payez pas à nouveau : conservez la référence ci-dessous et contactez le support.",
     "waiting": "En attente de la confirmation du paiement...",
     "reference": "Référence :",
     "cycles": {

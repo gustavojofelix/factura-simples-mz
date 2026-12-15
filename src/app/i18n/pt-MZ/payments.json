@@ -70,7 +70,8 @@
     "enterPinBefore": "Por favor, introduza o seu PIN",
     "enterPinAfter": "para confirmar o pagamento.",
     "autoActivate": "O plano será ativado automaticamente após a confirmação do pagamento.",
-    "failed": "O pagamento não foi concluído (cancelado, saldo insuficiente ou tempo esgotado). Pode fechar e tentar novamente.",
+    "failed": "O pagamento não foi concluído (cancelado ou saldo insuficiente). Pode fechar e tentar novamente.",
+    "delayed": "Ainda não recebemos a confirmação do pagamento. Se o valor já foi debitado, não pague novamente: guarde a referência abaixo e contacte o suporte.",
     "waiting": "A aguardar a confirmação do pagamento...",
     "reference": "Referência:",
     "cycles": {
