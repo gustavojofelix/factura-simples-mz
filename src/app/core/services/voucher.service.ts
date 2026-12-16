@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuditLogService } from './audit-log.service';
+import { auditChanges } from '../utils/audit-changes.util';
 import { currentLocale, t } from '../i18n/i18n';
 
 export interface Voucher {
@@ -127,7 +128,7 @@ export class VoucherService {
       throw new Error(error.message || t('messages.voucher.createError'));
     }
 
-    await this.auditLogService.log('Criou Voucher Promocional', 'vouchers', { code: payload.code, scope: payload.scope });
+    await this.auditLogService.log('Criou Voucher Promocional', 'vouchers', { scope: payload.scope }, data?.id, payload.code);
     await this.loadVouchers();
     return data;
   }
@@ -162,7 +163,11 @@ export class VoucherService {
       return false;
     }
 
-    await this.auditLogService.log('Atualizou Voucher Promocional', 'vouchers', { id, ...payload });
+    const previous = this.vouchers().find(v => v.id === id);
+    const changes = auditChanges(previous, payload);
+    if (changes) {
+      await this.auditLogService.log('Atualizou Voucher Promocional', 'vouchers', changes, id, payload.code || previous?.code);
+    }
     await this.loadVouchers();
     return true;
   }
@@ -181,7 +186,9 @@ export class VoucherService {
     await this.auditLogService.log(
       isActive ? 'Ativou Voucher' : 'Desativou Voucher',
       'vouchers',
-      { id, is_active: isActive }
+      null,
+      id,
+      this.vouchers().find(v => v.id === id)?.code
     );
 
     await this.loadVouchers();
@@ -199,7 +206,7 @@ export class VoucherService {
       return false;
     }
 
-    await this.auditLogService.log('Eliminou Voucher Promocional', 'vouchers', { id });
+    await this.auditLogService.log('Eliminou Voucher Promocional', 'vouchers', null, id, this.vouchers().find(v => v.id === id)?.code);
     await this.loadVouchers();
     return true;
   }

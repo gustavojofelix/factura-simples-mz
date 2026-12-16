@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -6,15 +6,16 @@ import { CompanyService } from '../../core/services/company.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { PaginationComponent, PageChangeEvent } from '../../shared/components/pagination.component';
 import { PreferencesService } from '../../core/services/preferences.service';
-import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
 import {
-  formatAuditDetails,
-  FormattedAuditItem,
+  AuditLogRow,
+  AuditSentence,
+  auditCsvCell,
+  auditDetailsText,
+  describeAuditLog,
   getAuditCategories,
-  getAuditCategoryLabel,
-  getAuditCategoryBadge,
-  getAuditActionLabel
+  getAuditCategoryLabel
 } from '../../core/utils/audit-formatter.util';
+import { AuditTimelineComponent } from '../../shared/components/audit-timeline.component';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { t } from '../../core/i18n/i18n';
 import { saveFile } from '../../core/utils/file-save';
@@ -22,9 +23,9 @@ import { saveFile } from '../../core/utils/file-save';
 @Component({
   selector: 'app-audit-logs',
   standalone: true,
-  imports: [CommonModule, FormsModule, PaginationComponent, AppDatePipe, TranslatePipe],
+  imports: [CommonModule, FormsModule, PaginationComponent, AuditTimelineComponent, TranslatePipe],
   template: `
-    <div class="p-6 max-w-7xl mx-auto space-y-6">
+    <div class="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">{{ 'audit.page.title' | t }}</h1>
@@ -99,53 +100,14 @@ import { saveFile } from '../../core/utils/file-save';
         <p class="text-slate-500 text-xs tracking-wider animate-pulse">{{ 'audit.page.loading' | t }}</p>
       </div>
 
-      <!-- Logs Table -->
+      <!-- Registos: quem fez o quê, e quando -->
       <div *ngIf="!isLoading()" class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="bg-slate-50 text-slate-400 text-[10px] font-bold uppercase tracking-wider border-b border-slate-100">
-                <th class="px-6 py-4 w-44">{{ 'audit.columns.dateTime' | t }}</th>
-                <th class="px-6 py-4 w-52">{{ 'audit.columns.user' | t }}</th>
-                <th class="px-6 py-4">{{ 'audit.columns.action' | t }}</th>
-                <th class="px-6 py-4 w-44">{{ 'audit.columns.category' | t }}</th>
-                <th class="px-6 py-4 w-40">{{ 'audit.columns.details' | t }}</th>
-                <th class="px-6 py-4 w-20 text-center">{{ 'audit.columns.history' | t }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100 text-slate-700 text-sm">
-              <tr *ngFor="let log of paginatedLogs()" class="hover:bg-slate-50/50 transition-colors">
-                <td class="px-6 py-4 font-medium text-slate-500 text-xs">
-                  {{ log.created_at | appDate:'datetime-seconds' }}
-                </td>
-                <td class="px-6 py-4 truncate max-w-[200px]" [title]="log.user_email || ''">
-                  {{ getUserName(log) }}
-                </td>
-                <td class="px-6 py-4 font-semibold text-slate-800">
-                  {{ actionLabel(log.action) }}
-                </td>
-                <td class="px-6 py-4">
-                  <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border whitespace-nowrap" [ngClass]="getCategoryBadge(log.category)">
-                    {{ getCategoryLabel(log.category) }}
-                  </span>
-                </td>
-                <td class="px-6 py-4 text-xs font-mono text-slate-500 truncate max-w-[150px]" [title]="log.entity_name || '—'">
-                  {{ log.entity_name || '—' }}
-                </td>
-                <td class="px-6 py-4 text-center">
-                  <button (click)="viewDetails(log)" class="text-orange-500 hover:text-orange-700 font-bold transition-all text-xs focus:outline-none">
-                    {{ 'common.actions.view' | t }}
-                  </button>
-                </td>
-              </tr>
-              <tr *ngIf="paginatedLogs().length === 0 && !loadError()">
-                <td colspan="6" class="px-6 py-12 text-center text-slate-400">
-                  {{ 'audit.page.empty' | t }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <app-audit-timeline
+          *ngIf="!loadError()"
+          [logs]="logs()"
+          [userName]="getUserName"
+          [companyName]="companyService.companies().length > 1 ? getCompanyName : undefined"
+        />
 
         <!-- Pagination -->
         <div class="border-t border-slate-100">
@@ -159,97 +121,10 @@ import { saveFile } from '../../core/utils/file-save';
       </div>
     </div>
 
-    <!-- Details Modal -->
-    <div *ngIf="selectedLog" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200">
-        <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-          <div>
-            <h3 class="text-lg font-bold text-slate-800">{{ 'audit.detail.title' | t }}</h3>
-            <p class="text-xs text-slate-500 font-medium">{{ selectedLog.created_at | appDate:'datetime-seconds' }}</p>
-          </div>
-          <button (click)="closeDetails()" class="text-slate-400 hover:text-slate-600 focus:outline-none">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        <div class="p-6 space-y-4 max-h-[60vh] overflow-y-auto custom-scrollbar">
-          <div class="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <span class="text-[10px] font-bold text-slate-400 uppercase">{{ 'audit.columns.user' | t }}</span>
-              <p class="font-semibold text-slate-800 mt-0.5 truncate">{{ getUserName(selectedLog) }}</p>
-            </div>
-            <div>
-              <span class="text-[10px] font-bold text-slate-400 uppercase">{{ 'common.fields.email' | t }}</span>
-              <p class="font-semibold text-slate-800 mt-0.5 truncate" [title]="selectedLog.user_email || ''">{{ selectedLog.user_email || '—' }}</p>
-            </div>
-            <div>
-              <span class="text-[10px] font-bold text-slate-400 uppercase">{{ 'audit.detail.ipAddress' | t }}</span>
-              <p class="font-semibold text-slate-800 mt-0.5">{{ selectedLog.ip_address || '—' }}</p>
-            </div>
-            <div>
-              <span class="text-[10px] font-bold text-slate-400 uppercase">{{ 'audit.columns.category' | t }}</span>
-              <p class="mt-0.5">
-                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border" [ngClass]="getCategoryBadge(selectedLog.category)">
-                  {{ getCategoryLabel(selectedLog.category) }}
-                </span>
-              </p>
-            </div>
-            <div>
-              <span class="text-[10px] font-bold text-slate-400 uppercase">{{ 'audit.detail.actionPerformed' | t }}</span>
-              <p class="font-semibold text-slate-800 mt-0.5">{{ actionLabel(selectedLog.action) }}</p>
-            </div>
-            <div *ngIf="selectedLog.entity_name">
-              <span class="text-[10px] font-bold text-slate-400 uppercase">{{ 'audit.columns.details' | t }}</span>
-              <p class="font-semibold text-slate-800 mt-0.5 font-mono text-xs">{{ selectedLog.entity_name }}</p>
-            </div>
-            <div *ngIf="selectedLog.entity_id">
-              <span class="text-[10px] font-bold text-slate-400 uppercase">{{ 'audit.detail.entityId' | t }}</span>
-              <p class="font-semibold text-slate-800 mt-0.5 font-mono text-[10px] truncate" [title]="selectedLog.entity_id">{{ selectedLog.entity_id }}</p>
-            </div>
-          </div>
-
-          <div class="border-t border-slate-100 pt-4 space-y-3">
-            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'audit.detail.activityData' | t }}</span>
-
-            <div *ngIf="getFormattedDetails(selectedLog.details).length === 0" class="text-xs text-slate-500 italic bg-slate-50 p-4 rounded-xl border border-slate-100">
-              {{ 'audit.detail.noDetails' | t }}
-            </div>
-
-            <div *ngIf="getFormattedDetails(selectedLog.details).length > 0" class="bg-slate-50 rounded-xl border border-slate-100 divide-y divide-slate-100 overflow-hidden text-sm">
-              <div *ngFor="let item of getFormattedDetails(selectedLog.details)" class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 hover:bg-white transition-colors">
-                <span class="text-xs font-semibold text-slate-500">{{ item.label }}</span>
-                <div *ngIf="item.isChange" class="flex items-center space-x-2 text-xs font-medium">
-                  <span class="px-2 py-0.5 rounded bg-red-50 text-red-600 border border-red-100 line-through">{{ item.oldValue }}</span>
-                  <span class="text-slate-400">&rarr;</span>
-                  <span class="px-2 py-0.5 rounded bg-green-50 text-green-700 border border-green-200 font-semibold">{{ item.newValue }}</span>
-                </div>
-                <span *ngIf="!item.isChange" class="text-xs font-bold text-slate-800">{{ item.value }}</span>
-              </div>
-            </div>
-
-            <!-- Collapsible JSON for technical diagnostics -->
-            <details *ngIf="selectedLog.details" class="mt-3 group">
-              <summary class="text-[11px] font-medium text-slate-400 hover:text-slate-600 cursor-pointer select-none transition-colors">
-                {{ 'audit.detail.rawJson' | t }}
-              </summary>
-              <pre class="mt-2 bg-slate-900 text-green-400 p-3 rounded-xl text-[11px] font-mono overflow-x-auto whitespace-pre-wrap">{{ selectedLog.details | json }}</pre>
-            </details>
-          </div>
-        </div>
-
-        <div class="p-6 bg-slate-50 border-t border-slate-100 flex justify-end">
-          <button (click)="closeDetails()" class="px-6 py-2 bg-slate-200 text-slate-700 rounded-xl hover:bg-slate-300 font-semibold text-sm transition-all focus:outline-none">
-            {{ 'common.actions.close' | t }}
-          </button>
-        </div>
-      </div>
-    </div>
   `
 })
 export class AuditLogsComponent implements OnInit {
-  logs = signal<any[]>([]);
+  logs = signal<AuditLogRow[]>([]);
   totalLogsCount = signal(0);
   isLoading = signal(false);
   loadError = signal('');
@@ -269,12 +144,7 @@ export class AuditLogsComponent implements OnInit {
   currentPage = signal(1);
   pageSize = signal(10);
 
-  // Dialog details
-  selectedLog: any = null;
-
   categories = getAuditCategories();
-
-  paginatedLogs = computed(() => this.logs());
 
   /** Formato de data e fuso horário de Configurações > Sistema. */
   private preferences = inject(PreferencesService);
@@ -405,11 +275,13 @@ export class AuditLogsComponent implements OnInit {
     }
   }
 
-  getUserName(log: any): string {
-    if (!log) return t('audit.common.system');
+  getUserName = (log: AuditLogRow): string => {
     const profile = log.user_id ? this.userProfiles()[log.user_id] : undefined;
     return profile?.full_name || log.user_email || t('audit.common.system');
-  }
+  };
+
+  getCompanyName = (log: AuditLogRow): string =>
+    this.companyService.companies().find(c => c.id === log.company_id)?.name || '';
 
   onCategoryChange(category: string) {
     this.selectedCategory.set(category);
@@ -437,26 +309,6 @@ export class AuditLogsComponent implements OnInit {
     this.applyFilters();
   }
 
-  viewDetails(log: any) {
-    this.selectedLog = log;
-  }
-
-  closeDetails() {
-    this.selectedLog = null;
-  }
-
-  actionLabel(action: string): string {
-    return getAuditActionLabel(action);
-  }
-
-  getCategoryLabel(category: string): string {
-    return getAuditCategoryLabel(category);
-  }
-
-  getCategoryBadge(category: string): string {
-    return getAuditCategoryBadge(category);
-  }
-
   async exportToCSV() {
     const data = await this.fetchAllForExport();
     if (data.length === 0) return;
@@ -464,29 +316,30 @@ export class AuditLogsComponent implements OnInit {
     const headers = [
       t('audit.columns.dateTime'),
       t('audit.columns.user'),
-      t('common.fields.email'),
       t('audit.columns.action'),
-      t('audit.columns.category'),
       t('audit.columns.details'),
-      t('audit.export.entityId'),
-      t('audit.export.ip'),
-      t('audit.columns.history')
+      t('audit.columns.category'),
+      t('audit.timeline.company'),
+      t('audit.timeline.email'),
+      t('audit.timeline.ip')
     ];
 
-    const rows = data.map(l => [
-      `"${this.preferences.formatDateTime(l.created_at, true)}"`,
-      `"${this.getUserName(l).replace(/"/g, '""')}"`,
-      `"${l.user_email || ''}"`,
-      `"${this.actionLabel(l.action).replace(/"/g, '""')}"`,
-      `"${this.getCategoryLabel(l.category)}"`,
-      `"${(l.entity_name || '').replace(/"/g, '""')}"`,
-      `"${l.entity_id || ''}"`,
-      `"${l.ip_address || ''}"`,
-      `"${JSON.stringify(l.details || {}).replace(/"/g, '""')}"`
-    ]);
+    const rows = data.map(l => {
+      const s: AuditSentence = describeAuditLog(l, this.getUserName(l), iso => this.preferences.formatDate(iso));
+      return [
+        this.preferences.formatDateTime(l.created_at, true),
+        s.actor,
+        s.entity ? `${s.phrase}: ${s.entity}` : s.phrase,
+        auditDetailsText(s),
+        getAuditCategoryLabel(l.category),
+        this.getCompanyName(l),
+        l.user_email,
+        l.ip_address
+      ].map(auditCsvCell);
+    });
 
     const csvContent = '\uFEFF'
-      + headers.join(';') + '\n'
+      + headers.map(auditCsvCell).join(';') + '\n'
       + rows.map(r => r.join(';')).join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -495,8 +348,8 @@ export class AuditLogsComponent implements OnInit {
   }
 
   /** Exporta todos os registos que respeitam os filtros, não apenas a página visível. */
-  private async fetchAllForExport(): Promise<any[]> {
-    const all: any[] = [];
+  private async fetchAllForExport(): Promise<AuditLogRow[]> {
+    const all: AuditLogRow[] = [];
     const batch = 1000;
     try {
       for (let from = 0; from < 50000; from += batch) {
@@ -513,9 +366,5 @@ export class AuditLogsComponent implements OnInit {
       this.loadError.set(error?.message || t('audit.page.retryHint'));
     }
     return all;
-  }
-
-  getFormattedDetails(details: any): FormattedAuditItem[] {
-    return formatAuditDetails(details, (iso) => this.preferences.formatDate(iso));
   }
 }

@@ -3,6 +3,7 @@ import { friendlyErrorMessage } from '../utils/error-message';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { AuditLogService } from './audit-log.service';
+import { auditChanges } from '../utils/audit-changes.util';
 import { AccountService } from './account.service';
 import type { CompanyBankAccount } from './company-bank-account.service';
 import { t } from '../i18n/i18n';
@@ -251,11 +252,12 @@ export class CompanyService {
       this.activeCompany.update(c => c ? { ...c, ...updates } : null);
     }
 
-    if (!skipAuditLog) {
+    const changes = skipAuditLog ? null : auditChanges(oldCompany, updates);
+    if (changes) {
       await this.auditLogService.log(
         'Atualizou Configurações da Empresa',
         'settings',
-        { updates, old: oldCompany ? { name: oldCompany.name, nuit: oldCompany.nuit } : null },
+        changes,
         id,
         updates.name || oldCompany?.name,
         id

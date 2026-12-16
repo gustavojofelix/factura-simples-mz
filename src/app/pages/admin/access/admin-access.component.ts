@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { AuditLogService } from '../../../core/services/audit-log.service';
+import { auditChanges } from '../../../core/utils/audit-changes.util';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { PaginationComponent, PageChangeEvent } from '../../../shared/components/pagination.component';
 
@@ -785,12 +786,7 @@ export class AdminAccessComponent implements OnInit {
       await this.auditLogService.log(
         'Editou Administrador',
         'security',
-        { 
-          target_user_id: this.selectedUser.id, 
-          email: this.selectedUser.email,
-          new_role: payload.role || this.selectedUser.role,
-          new_status: payload.status || this.selectedUser.status
-        },
+        auditChanges(this.selectedUser, payload),
         this.selectedUser.id,
         this.selectedUser.email
       );

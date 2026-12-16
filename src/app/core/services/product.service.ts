@@ -4,6 +4,7 @@ import { t } from '../i18n/i18n';
 import { SupabaseService } from './supabase.service';
 import { CompanyService } from './company.service';
 import { AuditLogService } from './audit-log.service';
+import { auditChanges } from '../utils/audit-changes.util';
 
 export interface Product {
   id: string;
@@ -124,14 +125,17 @@ export class ProductService {
         products.map(p => p.id === id ? { ...p, ...updates } : p)
       );
 
-      await this.auditLogService.log(
-        'Atualizou Produto/Serviço',
-        'products',
-        { updates, old: prod ? { name: prod.name, code: prod.code, price: prod.price, type: prod.type, is_active: prod.is_active } : null },
-        id,
-        updates.name || prod?.name,
-        prod?.company_id
-      );
+      const changes = auditChanges(prod, updates);
+      if (changes) {
+        await this.auditLogService.log(
+          'Atualizou Produto/Serviço',
+          'products',
+          changes,
+          id,
+          updates.name || prod?.name,
+          prod?.company_id
+        );
+      }
 
       return true;
     } catch (error) {
@@ -256,9 +260,10 @@ export class ProductService {
         .select('id, name, code, price, type');
       if (error) throw error;
 
-      await Promise.all((data || []).map(product => this.auditLogService.log(
-        'Importou Produto/Serviço', 'products', product, product.id, product.name, company.id
-      )));
+      // Um só registo por importação: uma linha por produto enchia a auditoria.
+      await this.auditLogService.log(
+        'Importou Produtos/Serviços', 'products', { records_count: data?.length || 0 }, undefined, undefined, company.id
+      );
       await this.loadProducts();
       return { imported: data?.length || 0 };
     } catch (error: any) {

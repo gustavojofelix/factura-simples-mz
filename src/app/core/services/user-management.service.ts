@@ -2,6 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { AuditLogService } from './audit-log.service';
+import { auditChanges } from '../utils/audit-changes.util';
 import { friendlyErrorMessage, friendlyFunctionError } from '../utils/error-message';
 import { currentLanguage, t } from '../i18n/i18n';
 
@@ -420,14 +421,18 @@ export class UserManagementService {
         return { ok: false, error: t('company.users.settingsOwnerOnly') };
       }
 
-      await this.auditLogService.log(
-        'Atualizou Configurações do Sistema',
-        'system',
-        { updates: fields },
-        undefined,
-        undefined,
-        companyId
-      );
+      const previous = this.settingsSignal();
+      const changes = auditChanges(previous?.company_id === companyId ? previous : null, fields);
+      if (changes) {
+        await this.auditLogService.log(
+          'Atualizou Configurações do Sistema',
+          'system',
+          changes,
+          undefined,
+          undefined,
+          companyId
+        );
+      }
 
       this.settingsSignal.set(data as SystemSettings);
       return { ok: true, data: data as SystemSettings };

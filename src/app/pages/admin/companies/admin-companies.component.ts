@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuditLogService } from '../../../core/services/audit-log.service';
+import { auditChanges } from '../../../core/utils/audit-changes.util';
 import { ActivityService, ActivityType } from '../../../core/services/activity.service';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -744,7 +745,7 @@ export class AdminCompaniesComponent implements OnInit {
   activityTypeFilter = signal('all');
   /** Ponto de Venda por empresa (admin_pos_overview); vazio se a função não existir ainda. */
   posOverview = signal<Record<string, { enabled: boolean; source: 'plan' | 'override' | null; allowed: boolean; in_grace: boolean;
-    business_type: string; terminals: number; staff: number; last_sale_at: string | null; sales_30d: number }>>({});
+    business_type: string; terminals: number; staff: number; last_sale_at: string | null }>>({});
   posFilter = signal<'all' | 'with' | 'without'>('all');
   posCount = computed(() => Object.values(this.posOverview()).filter(p => p.enabled).length);
   businessVolumeFilter = signal('all');
@@ -1073,6 +1074,9 @@ export class AdminCompaniesComponent implements OnInit {
     this.loadCompanies();
   }
 
+  /** Valores antes da edição, para a auditoria registar só o que mudou. */
+  private originalCompany: any = null;
+
   // Phase 2: Edit Methods
   async openEditModal(company: any) {
     this.editingCompany = {
@@ -1087,6 +1091,7 @@ export class AdminCompaniesComponent implements OnInit {
     this.editingCompany.category1 = principal?.code || this.editingCompany.category1 || '';
     this.editingCompany.category2 = category2?.code || this.editingCompany.category2 || '';
     this.editingCompany.category3 = category3?.code || this.editingCompany.category3 || '';
+    this.originalCompany = { ...this.editingCompany };
     this.isEditModalOpen = true;
     this.cdr.markForCheck();
   }
@@ -1205,10 +1210,17 @@ export class AdminCompaniesComponent implements OnInit {
       this.getCompanyActivityPayload(this.editingCompany)
     );
 
+    // Só os campos deste formulário: a ficha completa da empresa tem contas
+    // bancárias e a numeração das facturas, que não podem ficar na auditoria.
+    const { name, nuit, status, country, province, postal_code, address, email, entity_type,
+      category1, category2, category3, business_volume } = this.editingCompany;
     await this.auditLogService.log(
       'Contribuinte Atualizado',
       'admin_companies',
-      { company_id: this.editingCompany.id, changes: this.editingCompany },
+      auditChanges(this.originalCompany, {
+        name, nuit, status, country, province, postal_code, address, email, entity_type,
+        category1, category2, category3, business_volume
+      }),
       this.editingCompany.id,
       this.editingCompany.name,
       this.editingCompany.id

@@ -517,7 +517,7 @@ export class LandingCmsService {
     await this.auditLogService.log(
       `Atualizou Secção do Site (${section})`,
       'landing_content',
-      { section, content }
+      { section }
     );
 
     await this.loadAllContent();

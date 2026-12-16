@@ -1,6 +1,7 @@
 import { Injectable, signal } from "@angular/core";
 import { SupabaseService } from "./supabase.service";
 import { AuditLogService } from "./audit-log.service";
+import { auditChanges } from '../utils/audit-changes.util';
 import { AppLanguage, currentLanguage, t } from "../i18n/i18n";
 
 export interface Subscription {
@@ -465,6 +466,8 @@ export class SubscriptionService {
       "Criou Plano de Subscrição",
       "subscription_plans",
       payload,
+      data?.id,
+      plan.name,
     );
     await this.loadPlans();
     return true;
@@ -514,11 +517,17 @@ export class SubscriptionService {
 
     if (entitlements && !(await this.savePlanEntitlements(id, entitlements))) return false;
 
-    await this.auditLogService.log(
-      "Atualizou Plano de Subscrição",
-      "subscription_plans",
-      { id, updates },
-    );
+    const previous = this.plansSignal().find(p => p.id === id);
+    const changes = auditChanges(previous, updates);
+    if (changes) {
+      await this.auditLogService.log(
+        "Atualizou Plano de Subscrição",
+        "subscription_plans",
+        changes,
+        id,
+        updates.name || previous?.name,
+      );
+    }
     await this.loadPlans();
     return true;
   }
@@ -537,7 +546,9 @@ export class SubscriptionService {
     await this.auditLogService.log(
       "Eliminou Plano de Subscrição",
       "subscription_plans",
-      { id },
+      null,
+      id,
+      this.plansSignal().find(p => p.id === id)?.name,
     );
     await this.loadPlans();
     return true;
@@ -683,16 +694,7 @@ export class SubscriptionService {
     await this.auditLogService.log(
       "Alterou Subscrição",
       "subscriptions",
-      {
-        updates,
-        old: currentSub
-          ? {
-              plan_name: currentSub.plan_name,
-              status: currentSub.status,
-              amount: currentSub.amount,
-            }
-          : null,
-      },
+      auditChanges(currentSub?.id === subscriptionId ? currentSub : null, updates),
       subscriptionId,
       updates.plan_name || currentSub?.plan_name,
       currentSub?.company_id,

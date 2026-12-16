@@ -4,6 +4,7 @@ import { t } from '../i18n/i18n';
 import { SupabaseService } from './supabase.service';
 import { CompanyService } from './company.service';
 import { AuditLogService } from './audit-log.service';
+import { auditChanges } from '../utils/audit-changes.util';
 
 export interface Client {
   id: string;
@@ -120,16 +121,15 @@ export class ClientService {
 
       if (error) throw error;
 
-      await Promise.all((data || []).map(client =>
-        this.auditLogService.log(
-          'Importou Cliente',
-          'clients',
-          { name: client.name, nuit: client.nuit },
-          client.id,
-          client.name,
-          company.id
-        )
-      ));
+      // Um só registo por importação: uma linha por cliente enchia a auditoria.
+      await this.auditLogService.log(
+        'Importou Clientes',
+        'clients',
+        { records_count: data?.length || 0 },
+        undefined,
+        undefined,
+        company.id
+      );
 
       await this.loadClients();
       return { imported: data?.length || 0 };
@@ -153,14 +153,17 @@ export class ClientService {
         clients.map(c => c.id === id ? { ...c, ...updates } : c)
       );
 
-      await this.auditLogService.log(
-        'Atualizou Cliente',
-        'clients',
-        { updates, old: client ? { name: client.name, nuit: client.nuit, is_active: client.is_active } : null },
-        id,
-        updates.name || client?.name,
-        client?.company_id
-      );
+      const changes = auditChanges(client, updates);
+      if (changes) {
+        await this.auditLogService.log(
+          'Atualizou Cliente',
+          'clients',
+          changes,
+          id,
+          updates.name || client?.name,
+          client?.company_id
+        );
+      }
 
       return true;
     } catch (error) {

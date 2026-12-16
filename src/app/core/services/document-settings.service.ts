@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuditLogService } from './audit-log.service';
+import { auditChanges } from '../utils/audit-changes.util';
 import { t } from '../i18n/i18n';
 
 export type DocumentTemplateCode = 'classico' | 'moderno' | 'minimalista';
@@ -190,14 +191,17 @@ export class DocumentSettingsService {
       const branding = this.merge(data);
       this.cache.update(current => ({ ...current, [companyId]: branding }));
 
-      await this.auditLogService.log(
-        'Actualizou a Personalização de Documentos',
-        'settings',
-        { updates: patch, old: this.subset(anterior, patch) },
-        companyId,
-        undefined,
-        companyId
-      );
+      const changes = auditChanges(anterior, patch);
+      if (changes) {
+        await this.auditLogService.log(
+          'Actualizou a Personalização de Documentos',
+          'settings',
+          changes,
+          companyId,
+          undefined,
+          companyId
+        );
+      }
 
       return true;
     } catch (error) {
@@ -206,18 +210,6 @@ export class DocumentSettingsService {
     } finally {
       this.isSaving.set(false);
     }
-  }
-
-  /** Recorta os valores anteriores dos campos alterados, para o registo de auditoria. */
-  private subset(
-    branding: DocumentBranding,
-    patch: Partial<DocumentBranding>
-  ): Partial<DocumentBranding> {
-    const result: Record<string, unknown> = {};
-    for (const key of Object.keys(patch)) {
-      result[key] = (branding as unknown as Record<string, unknown>)[key];
-    }
-    return result as Partial<DocumentBranding>;
   }
 
   private merge(row: any): DocumentBranding {

@@ -3,6 +3,7 @@ import { friendlyErrorMessage } from '../utils/error-message';
 import { SupabaseService } from './supabase.service';
 import { CompanyService } from './company.service';
 import { AuditLogService } from './audit-log.service';
+import { auditChanges } from '../utils/audit-changes.util';
 import { PreferencesService } from './preferences.service';
 import { currentLocale, t } from '../i18n/i18n';
 
@@ -429,7 +430,7 @@ export class InvoiceService {
           notes
         })
         .eq('id', id)
-        .select()
+        .select('*, client:clients(name)')
         .single();
 
       if (updateError) throw updateError;
@@ -463,7 +464,20 @@ export class InvoiceService {
       await this.auditLogService.log(
         'Atualizou Factura',
         'invoices',
-        { invoice_number: invoice.invoice_number, old_total: invoice.total, new_total: total },
+        auditChanges(
+          {
+            client: invoice.client?.name,
+            due_date: invoice.due_date,
+            total: invoice.total,
+            notes: invoice.notes
+          },
+          {
+            client: clientId === invoice.client_id ? invoice.client?.name : updatedInvoice.client?.name,
+            due_date: dueDate,
+            total,
+            notes
+          }
+        ),
         id,
         invoice.invoice_number,
         invoice.company_id

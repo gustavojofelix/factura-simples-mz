@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuditLogService } from '../../../core/services/audit-log.service';
+import { auditChanges } from '../../../core/utils/audit-changes.util';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { PaginationComponent, PageChangeEvent } from '../../../shared/components/pagination.component';
 
@@ -523,8 +524,12 @@ export class AdminSubscribersComponent implements OnInit {
     }
   }
 
+  /** Valores antes da edição, para a auditoria registar só o que mudou. */
+  private originalSub: any = null;
+
   openEditModal(sub: any) {
     this.editingSub = { ...sub };
+    this.originalSub = { ...sub };
     this.isEditModalOpen = true;
   }
 
@@ -557,7 +562,11 @@ export class AdminSubscribersComponent implements OnInit {
     await this.auditLogService.log(
       'Perfil de Subscritor Atualizado',
       'admin_subscribers',
-      { subscriber_id: this.editingSub.id, name: this.editingSub.full_name, phone: this.editingSub.phone, status: this.editingSub.status },
+      auditChanges(this.originalSub, {
+        full_name: this.editingSub.full_name,
+        phone: this.editingSub.phone,
+        status: this.editingSub.status
+      }),
       this.editingSub.id,
       this.editingSub.full_name
     );

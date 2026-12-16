@@ -511,7 +511,7 @@ export class TaxService {
       await this.auditLogService.log(
         status === 'submetida' ? 'Submeteu Declaração Fiscal' : 'Atualizou Estado da Declaração',
         'declarations',
-        { status, dates },
+        { ...(decl && decl.status !== status ? { previous_status: decl.status } : {}), status, ...dates },
         declarationId,
         decl ? `${decl.period}º Trim ${decl.year}` : undefined,
         decl?.company_id
