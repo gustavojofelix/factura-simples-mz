@@ -14,7 +14,7 @@ e-mail devolvem erro em vez de enviar.
 | `SMTP_PORT` | Não | Porta. Assume 465 se não for definida. A ligação usa TLS quando a porta é 465 |
 | `SMTP_FROM_EMAIL` | Não | Endereço no campo de remetente. Assume `SMTP_USER` se não for definida |
 | `ADMIN_NOTIFICATION_EMAIL` | Não | Destino das notificações internas (LTS). Aceita vários endereços separados por vírgula, por exemplo `info@ispcfacil.com,financas@ispcfacil.com`. Assume `info@ispcfacil.com` |
-| `CONTACT_FORM_EMAIL` | Não | Destino das mensagens do formulário de contacto da página inicial. Aceita vários endereços separados por vírgula. Assume `info@ltsmoz.com` |
+| `CONTACT_FORM_EMAIL` | Não | Destino das mensagens do formulário de contacto da página inicial. Aceita vários endereços separados por vírgula. Assume `info@ispcfacil.com` |
 
 Definir com a linha de comandos do Supabase:
 

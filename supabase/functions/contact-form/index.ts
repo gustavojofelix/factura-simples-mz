@@ -14,7 +14,7 @@ import {
 // sessão), por isso o destinatário é fixo no servidor e há um limite de envios
 // por hora, por endereço IP e no total, contado em public.email_log.
 
-const DEFAULT_CONTACT_EMAIL = "info@ltsmoz.com";
+const DEFAULT_CONTACT_EMAIL = "info@ispcfacil.com";
 const KIND = "contact_form";
 const MAX_PER_IP_PER_HOUR = 5;
 const MAX_TOTAL_PER_HOUR = 60;
