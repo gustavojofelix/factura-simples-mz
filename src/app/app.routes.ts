@@ -35,6 +35,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/auth-callback/auth-callback.component').then(m => m.AuthCallbackComponent)
   },
   {
+    path: 'definir-senha',
+    loadComponent: () => import('./pages/set-password/set-password.component').then(m => m.SetPasswordComponent)
+  },
+  {
     path: 'resetar-senha',
     loadComponent: () => import('./pages/reset-password/reset-password.component').then(m => m.ResetPasswordComponent)
   },
@@ -176,8 +180,13 @@ export const routes: Routes = [
             loadComponent: () => import('./pages/admin/subscribers/admin-subscribers.component').then(m => m.AdminSubscribersComponent)
           },
           {
+            path: 'subscritores/:ownerId',
+            loadComponent: () => import('./pages/admin/subscribers/admin-account-detail.component').then(m => m.AdminAccountDetailComponent)
+          },
+          {
+            // Endereço antigo: os contribuintes passaram para dentro das contas.
             path: 'empresas',
-            loadComponent: () => import('./pages/admin/companies/admin-companies.component').then(m => m.AdminCompaniesComponent)
+            redirectTo: 'subscritores'
           },
           {
             path: 'actividades',

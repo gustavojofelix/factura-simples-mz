@@ -268,6 +268,11 @@ export class CompanyService {
   async deleteCompany(id: string): Promise<{ success: boolean; error?: string }> {
     try {
       const oldCompany = this.companies().find(c => c.id === id);
+      // A conta tem sempre pelo menos uma empresa (o servidor aplica a mesma regra).
+      if (this.companies().length <= 1) {
+        return { success: false, error: t('company.service.lastCompany') };
+      }
+
       // 1. Check for dependent records
       const checks = [
         { table: 'invoices', label: t('company.service.recordInvoices') },

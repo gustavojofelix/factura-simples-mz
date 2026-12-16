@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -10,6 +10,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import { friendlyFunctionError } from '../../../core/utils/error-message';
 import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.component';
 
+/** Contribuintes de uma conta (dentro de /admin/subscritores/:ownerId). */
 @Component({
   selector: 'app-admin-companies',
   standalone: true,
@@ -252,15 +253,6 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
                   </div>
                 </div>
 
-                <div class="space-y-1">
-                  <label class="text-[10px] font-bold text-gray-500 uppercase">Associar a Empresa *</label>
-                  <select [(ngModel)]="newCompany.ref_company_id" (ngModelChange)="onCompanySelected($event)"
-                    class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
-                    <option value="">Selecionar empresa...</option>
-                    <option *ngFor="let c of companies()" [value]="c.id">{{ c.name }}</option>
-                  </select>
-                </div>
-
 
                 <div class="grid grid-cols-3 gap-4 border-t border-gray-100 pt-4 mt-2">
                   <div class="space-y-1">
@@ -467,9 +459,9 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
         </div>
 
        <div class="flex justify-between items-center">
-            <h2 class="text-2xl font-bold text-gray-800">Inventário de Contribuintes (Empresas)</h2>
+            <h2 class="text-2xl font-bold text-gray-800">Contribuintes</h2>
             <div class="flex space-x-2">
-              <button (click)="openCreateModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2 text-sm">
+              <button *ngIf="canCreate()" (click)="openCreateModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2 text-sm">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                 </svg>
@@ -483,51 +475,6 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
               </button>
             </div>
           </div>
-
-        <!-- Filters -->
-        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 space-y-3">
-          <!-- Row 1: Search + Província -->
-          <div class="flex flex-wrap gap-3">
-            <div class="w-full md:flex-1 min-w-0 md:min-w-[200px]">
-              <input [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)" type="text" placeholder="Procurar por nome, NUIT ou subscritor..."
-                     class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
-            </div>
-            <div>
-              <select [ngModel]="providerFilter()" (ngModelChange)="providerFilter.set($event)" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
-                <option value="all">Todas as Províncias</option>
-                <option *ngFor="let p of provinces" [value]="p">{{ p }}</option>
-              </select>
-            </div>
-          </div>
-          <!-- Row 2: New Filters -->
-          <div class="flex flex-wrap gap-3">
-            <div>
-              <select [ngModel]="planFilter()" (ngModelChange)="planFilter.set($event)" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
-                <option value="all">Todos os Planos</option>
-                <option *ngFor="let p of availablePlans()" [value]="p">{{ p }}</option>
-              </select>
-            </div>  
-            <div>
-              <select [ngModel]="subscriberFilter()" (ngModelChange)="subscriberFilter.set($event)" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
-                <option value="all">Todos os Subscritores</option>
-                <option *ngFor="let s of availableSubscribers()" [value]="s">{{ s }}</option>
-              </select>
-            </div>
-            <div>
-              <select [ngModel]="activityTypeFilter()" (ngModelChange)="activityTypeFilter.set($event)" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
-                <option value="all">Tipo de Actividade</option>
-                <option *ngFor="let a of activityTypes()" [value]="a.code">{{ a.name }}</option>
-              </select>
-            </div>
-            <div>
-              <select [ngModel]="posFilter()" (ngModelChange)="posFilter.set($event)" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
-                <option value="all">Ponto de Venda</option>
-                <option value="with">Com POS ({{ posCount() }})</option>
-                <option value="without">Sem POS</option>
-              </select>
-            </div>
-          </div>
-        </div>
 
         <!-- Loading State -->
         <div *ngIf="isLoading()" class="bg-white rounded-xl shadow-sm border border-gray-100 p-12 flex flex-col items-center justify-center space-y-4">
@@ -573,10 +520,10 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
                       </svg>
                     </div>
                   </th>
-                  <th (click)="toggleSort('owner_name')" class="px-4 py-4 cursor-pointer hover:bg-gray-100 transition-colors">
+                  <th (click)="toggleSort('status')" class="px-4 py-4 cursor-pointer hover:bg-gray-100 transition-colors">
                     <div class="flex items-center space-x-1">
-                      <span>Subscritor</span>
-                      <svg *ngIf="sortColumn() === 'owner_name'" class="w-3 h-3" [class.rotate-180]="sortDirection() === 'desc'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <span>Estado</span>
+                      <svg *ngIf="sortColumn() === 'status'" class="w-3 h-3" [class.rotate-180]="sortDirection() === 'desc'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
                       </svg>
                     </div>
@@ -615,7 +562,6 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
                     <div class="flex flex-col">
                       <span class="font-medium text-gray-900 text-xs uppercase font-serif tracking-tight">{{ company.name }}</span>
                       <span *ngIf="company.activity_type" class="text-[10px] text-gray-400 mt-0.5">{{ getActivityLabel(company.activity_type) }}</span>
-                      <span *ngIf="company.account_slug" class="text-[10px] text-ispc-orange font-mono mt-0.5" title="Conta / subdomínio">{{ company.account_slug }}</span>
                     </div>
                   </td>
                   <!-- NUIT (coluna separada) -->
@@ -629,13 +575,12 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
                       <span class="text-[10px] text-gray-500">{{ company.district || 'N/A' }}</span>
                     </div>
                   </td>
-                  <!-- Subscritor -->
+                  <!-- Estado -->
                   <td class="px-4 py-4 text-gray-600">
                     <div class="flex flex-col">
-                      <span class="font-medium text-gray-900 text-xs">{{ company.owner_name }}</span>
                       <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border w-fit mt-1"
                             [ngClass]="getStatusClass(company.status || 'active')">
-                        {{ company.status || 'Activo' }}
+                        {{ company.status === 'suspended' ? 'Suspenso' : 'Activo' }}
                       </span>
                     </div>
                   </td>
@@ -722,7 +667,7 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
               </tbody>
             </table>
             <div *ngIf="filteredCompanies().length === 0" class="p-12 text-center text-gray-500">
-              Nenhuma empresa encontrada.
+              {{ canCreate() ? 'Esta conta ainda não tem contribuintes.' : 'Sem contribuintes.' }}
             </div>
           </div>
         </div>
@@ -730,6 +675,11 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
     `
 })
 export class AdminCompaniesComponent implements OnInit {
+  /** Dono da conta: só se mostram, e só se criam, contribuintes seus. */
+  ownerId = input.required<string>();
+  canCreate = input(false);
+  created = output<void>();
+
   companies = signal<any[]>([]);
   /** Empresa no diálogo "Atribuir plano". */
   assignPlanCompany = signal<{ id: string; name: string } | null>(null);
@@ -738,23 +688,14 @@ export class AdminCompaniesComponent implements OnInit {
     this.assignPlanCompany.set(null);
     if (assigned) this.loadCompanies();
   }
-  searchTerm = signal('');
-  providerFilter = signal('all');
-  planFilter = signal('all');
-  subscriberFilter = signal('all');
-  activityTypeFilter = signal('all');
   /** Ponto de Venda por empresa (admin_pos_overview); vazio se a função não existir ainda. */
   posOverview = signal<Record<string, { enabled: boolean; source: 'plan' | 'override' | null; allowed: boolean; in_grace: boolean;
     business_type: string; terminals: number; staff: number; last_sale_at: string | null }>>({});
-  posFilter = signal<'all' | 'with' | 'without'>('all');
-  posCount = computed(() => Object.values(this.posOverview()).filter(p => p.enabled).length);
-  businessVolumeFilter = signal('all');
   // Create Company
   isCreateModalOpen = false;
   isCreating = false;
   createError = '';
   newCompany: any = {};
-  allCompanies = signal<any[]>([]);
 
 
   provinces = ['Maputo', 'Gaza', 'Inhambane', 'Sofala', 'Manica', 'Tete', 'Zambézia', 'Nampula', 'Cabo Delgado', 'Niassa'];
@@ -855,62 +796,8 @@ export class AdminCompaniesComponent implements OnInit {
   sortColumn = signal<string>('company_code');
   sortDirection = signal<'asc' | 'desc'>('asc');
 
-  availablePlans = computed(() => {
-    const plans = new Set<string>();
-    this.companies().forEach(c => { if (c.plan) plans.add(c.plan); });
-    return Array.from(plans).sort();
-  });
-
-  availableSubscribers = computed(() => {
-    const subs = new Set<string>();
-    this.companies().forEach(c => { if (c.owner_name && c.owner_name !== 'N/A') subs.add(c.owner_name); });
-    return Array.from(subs).sort();
-  });
-
   filteredCompanies = computed(() => {
     let list = this.companies();
-
-    if (this.providerFilter() !== 'all') {
-      list = list.filter(c => c.province === this.providerFilter());
-    }
-
-    if (this.planFilter() !== 'all') {
-      list = list.filter(c => c.plan === this.planFilter());
-    }
-
-    if (this.subscriberFilter() !== 'all') {
-      list = list.filter(c => c.owner_name === this.subscriberFilter());
-    }
-
-    if (this.activityTypeFilter() !== 'all') {
-      list = list.filter(c => c.activity_type === this.activityTypeFilter());
-    }
-
-    if (this.posFilter() !== 'all') {
-      const withPos = this.posFilter() === 'with';
-      list = list.filter(c => !!this.posOverview()[c.id]?.enabled === withPos);
-    }
-
-    if (this.businessVolumeFilter() !== 'all') {
-      list = list.filter(c => {
-        const vol = c.usage_30d || 0;
-        if (this.businessVolumeFilter() === 'low') return vol < 50000;
-        if (this.businessVolumeFilter() === 'medium') return vol >= 50000 && vol <= 500000;
-        if (this.businessVolumeFilter() === 'high') return vol > 500000;
-        return true;
-      });
-    }
-
-    if (this.searchTerm()) {
-      const term = this.searchTerm().toLowerCase();
-      list = list.filter(c =>
-        c.name?.toLowerCase().includes(term) ||
-        c.nuit?.toLowerCase().includes(term) ||
-        c.owner_name?.toLowerCase().includes(term) ||
-        c.company_code?.toLowerCase().includes(term) ||
-        c.account_slug?.toLowerCase().includes(term)
-      );
-    }
 
     // Apply Sorting
     const col = this.sortColumn();
@@ -946,7 +833,6 @@ export class AdminCompaniesComponent implements OnInit {
     // Run all init queries in parallel
     Promise.all([
       this.loadCompanies(),
-      this.loadAllCompanies(),
       this.loadActivityCatalog()
     ]);
   }
@@ -984,9 +870,9 @@ export class AdminCompaniesComponent implements OnInit {
           *,
           profiles (full_name, last_sign_in_at),
           subscriptions (plan_name, next_billing_date, status),
-          company_users (count),
-          accounts (slug)
+          company_users (count)
         `)
+        .eq('user_id', this.ownerId())
         .order('name', { ascending: true });
 
       if (error) throw error;
@@ -998,7 +884,6 @@ export class AdminCompaniesComponent implements OnInit {
         return {
           ...c,
           owner_name: c.profiles?.full_name || 'N/A',
-          account_slug: c.accounts?.slug || null,
           last_access: c.profiles?.last_sign_in_at || null,
           plan: activeSub?.plan_name || 'Trial',
           plan_expiry: activeSub?.next_billing_date || null,
@@ -1382,19 +1267,6 @@ export class AdminCompaniesComponent implements OnInit {
     return d && m && y ? `${d}/${m}/${y}` : value;
   }
 
-  async loadAllCompanies() {
-    const { data } = await this.supabase.db
-      .from('companies')
-      .select('id, name, user_id')
-      .order('name', { ascending: true });
-    this.allCompanies.set(data || []);
-  }
-
-  onCompanySelected(companyId: string) {
-    const company = this.allCompanies().find(c => c.id === companyId);
-    if (company) this.newCompany.user_id = company.user_id;
-  }
-
   openCreateModal() {
     this.newCompany = {
       country: 'Moçambique',
@@ -1411,8 +1283,8 @@ export class AdminCompaniesComponent implements OnInit {
   }
 
   async createCompany() {
-    if (!this.newCompany.name || !this.newCompany.nuit || !this.newCompany.user_id || !this.newCompany.email || !this.newCompany.entity_type) {
-      this.createError = 'Nome, NUIT, E-mail, Tipo de Entidade e Subscritor são obrigatórios.';
+    if (!this.newCompany.name || !this.newCompany.nuit || !this.newCompany.email || !this.newCompany.entity_type) {
+      this.createError = 'Nome, NUIT, E-mail e Tipo de Entidade são obrigatórios.';
       return;
     }
 
@@ -1425,7 +1297,7 @@ export class AdminCompaniesComponent implements OnInit {
         .insert({
           name: this.newCompany.name,
           nuit: this.newCompany.nuit,
-          user_id: this.newCompany.user_id,
+          user_id: this.ownerId(),
           phone: this.newCompany.phone || null,
           province: this.newCompany.province || null,
           district: this.newCompany.district || null,
@@ -1465,6 +1337,7 @@ export class AdminCompaniesComponent implements OnInit {
 
       this.closeCreateModal();
       this.loadCompanies();
+      this.created.emit();
     } catch (error: any) {
       this.createError = error.message || 'Erro ao criar contribuinte.';
     } finally {

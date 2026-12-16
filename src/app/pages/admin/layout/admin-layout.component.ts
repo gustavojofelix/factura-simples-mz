@@ -161,7 +161,6 @@ export class AdminLayoutComponent implements OnInit {
   navItems: NavItem[] = [
     { path: '/admin', label: 'Dashboard', exact: true, icon: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z' },
     { path: '/admin/subscritores', label: 'Subscritores', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' },
-    { path: '/admin/empresas', label: 'Contribuintes', icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4' },
     { path: '/admin/actividades', label: 'Actividades', icon: 'M4 6h16M4 12h16M4 18h10' },
     { path: '/admin/financeiro', label: 'Financeiro', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
     { path: '/admin/planos', label: 'Planos', icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' },
@@ -175,7 +174,6 @@ export class AdminLayoutComponent implements OnInit {
   private pageTitles: Record<string, string> = {
     '/admin': 'Dashboard',
     '/admin/subscritores': 'Subscritores',
-    '/admin/empresas': 'Contribuintes',
     '/admin/actividades': 'Actividades',
     '/admin/financeiro': 'Financeiro',
     '/admin/planos': 'Planos de Subscrição',
@@ -212,7 +210,7 @@ export class AdminLayoutComponent implements OnInit {
 
   private updatePageTitle(url: string): void {
     const path = url.split('?')[0];
-    this.currentPageTitle.set(this.pageTitles[path] ?? 'Painel Administrativo');
+    this.currentPageTitle.set(this.pageTitles[path] ?? (path.startsWith('/admin/subscritores/') ? 'Subscritores' : 'Painel Administrativo'));
   }
 
   toggleCollapsed(): void {

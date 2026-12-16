@@ -130,30 +130,31 @@ export class AuthService {
   }
 
   /**
-   * Registo rápido: só email, palavra-passe e nome da empresa. O nome da
-   * pessoa fica por definir (o perfil usa o email) e pode ser preenchido depois.
+   * Registo rápido: só o nome da conta e o email. A palavra-passe e os dados de
+   * demonstração escolhem-se em /definir-senha, depois de confirmar o email. O
+   * nome da pessoa fica por definir (o perfil usa o email).
    */
   async signUp(
     email: string,
-    password: string,
-    companyName: string,
+    accountName: string,
     accountSlug: string,
-    loadDemoData: boolean,
     captchaToken?: string
   ): Promise<AuthResponse> {
     try {
       const { data, error } = await this.supabase.auth.signUp({
         email,
-        password,
+        // O Supabase exige uma palavra-passe: fica uma aleatória, que ninguém
+        // conhece, até o dono definir a sua.
+        password: this.randomPassword(),
         options: {
           captchaToken,
           data: {
             // O trigger handle_new_user cria a conta (subdomínio) e o perfil.
             account_slug: accountSlug,
-            account_name: companyName,
-            // Lidos em /configurar-empresa, que cria a primeira empresa sem perguntar nada.
-            company_name: companyName,
-            load_demo_data: loadDemoData
+            account_name: accountName,
+            // Lido em /configurar-empresa, que cria a primeira empresa sem perguntar nada.
+            company_name: accountName,
+            needs_password: true
           }
         }
       });
@@ -172,7 +173,7 @@ export class AuthService {
           }
           return { success: true, user: data.user, needsEmailConfirmation: true };
         }
-        this.notifySignup(email, companyName, undefined, accountSlug);
+        this.notifySignup(email, accountName, undefined, accountSlug);
         return { success: true, user: data.user };
       }
 
@@ -206,6 +207,57 @@ export class AuthService {
       return this.finishSignIn(data.user, 'password');
     } catch (error: any) {
       return { success: false, error: error.message || t('auth.messages.unknownError') };
+    }
+  }
+
+  private randomPassword(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('') + 'Aa1!';
+  }
+
+  /** A conta foi confirmada mas o dono ainda não definiu a palavra-passe. */
+  needsPassword(): boolean {
+    return this.currentUser()?.user_metadata?.['needs_password'] === true;
+  }
+
+  /** Link enviado pelo back office: confirma o email e inicia a sessão. */
+  async verifySetupToken(
+    tokenHash: string,
+    type: 'invite' | 'recovery'
+  ): Promise<AuthResponse & { linkInvalid?: boolean }> {
+    try {
+      const { data, error } = await this.supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+      if (error) {
+        // Falha de rede: o link continua bom, basta tentar de novo.
+        const linkInvalid = !!error.status && error.status >= 400 && error.status < 500 && error.status !== 429;
+        return { success: false, linkInvalid, error: this.translateError(error) };
+      }
+      if (!data.user || !data.session) return { success: false, linkInvalid: true };
+      this.currentUser.set(data.user);
+      this._isAdminCache = null;
+      return { success: true, user: data.user };
+    } catch (error: any) {
+      return { success: false, error: this.translateError(error) };
+    }
+  }
+
+  /** Último passo da criação da conta: palavra-passe e dados de demonstração. */
+  async completeAccountSetup(password: string, loadDemoData: boolean): Promise<AuthResponse> {
+    try {
+      const { data, error } = await this.supabase.auth.updateUser({
+        password,
+        data: { needs_password: null, load_demo_data: loadDemoData }
+      });
+      if (error) return { success: false, error: this.translateError(error) };
+      this.currentUser.set(data.user);
+      void this.auditLogService.log(
+        'Definiu a Palavra-passe',
+        'auth',
+        { email: data.user.email }
+      );
+      return { success: true, user: data.user };
+    } catch (error: any) {
+      return { success: false, error: this.translateError(error) };
     }
   }
 
@@ -320,14 +372,18 @@ export class AuthService {
     return !!provider && provider !== 'email';
   }
 
-  /** Empresa pedida no registo e ainda por criar (null quando não há). */
-  pendingCompanySetup(): { name: string; loadDemoData: boolean } | null {
+  /**
+   * Empresa pedida no registo e ainda por criar (null quando não há).
+   * `loadDemoData` é null quando o dono ainda não escolheu (ex.: definiu a
+   * palavra-passe por "Esqueci a senha" em vez de /definir-senha).
+   */
+  pendingCompanySetup(): { name: string; loadDemoData: boolean | null } | null {
     const meta = this.currentUser()?.user_metadata;
     const name = typeof meta?.['company_name'] === 'string' ? meta['company_name'].trim() : '';
     if (!name) return null;
     return {
       name,
-      loadDemoData: meta?.['load_demo_data'] !== false
+      loadDemoData: typeof meta?.['load_demo_data'] === 'boolean' ? meta['load_demo_data'] : null
     };
   }
 
@@ -470,7 +526,8 @@ export class AuthService {
   async completePasswordReset(newPassword: string): Promise<AuthResponse> {
     try {
       const { data, error } = await this.supabase.auth.updateUser({
-        password: newPassword
+        password: newPassword,
+        ...(this.needsPassword() ? { data: { needs_password: null } } : {})
       });
 
       if (error) {

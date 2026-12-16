@@ -66,7 +66,7 @@ export class CompanySetupComponent implements OnInit {
 
   async ngOnInit() {
     // Vindo do registo: mostra logo o "a preparar" em vez de piscar o formulário.
-    if (this.authService.pendingCompanySetup()) this.isAutoCreating.set(true);
+    if (this.authService.pendingCompanySetup()?.loadDemoData != null) this.isAutoCreating.set(true);
     const account = this.accountService.activeAccount();
 
     // Já tem empresa (ex.: recarregou a página depois de a criar).
@@ -78,6 +78,11 @@ export class CompanySetupComponent implements OnInit {
 
     const pending = this.authService.pendingCompanySetup();
     if (pending) {
+      // Ainda não escolheu os dados de demonstração: pergunta, com o nome preenchido.
+      if (pending.loadDemoData === null) {
+        this.form.patchValue({ name: pending.name });
+        return;
+      }
       this.form.setValue({ name: pending.name, loadDemoData: pending.loadDemoData });
       this.isAutoCreating.set(true);
       const created = await this.createCompany();

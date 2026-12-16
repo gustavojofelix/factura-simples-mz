@@ -66,7 +66,7 @@ async function sendWelcomeEmail(db: Admin, user: any): Promise<void> {
       <p style="text-align:center;margin:28px 0;">
         <a href="${escapeHtml(loginUrl)}" style="background-color:#f16c39;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:8px;font-weight:bold;font-size:14px;display:inline-block;">Aceder à minha conta</a>
       </p>
-      <p><strong>Próximo passo:</strong> configure a sua primeira empresa (nome, NUIT e dados fiscais) para começar a emitir facturas.</p>
+      <p><strong>Próximo passo:</strong> defina a sua palavra-passe, se ainda não o fez. A sua primeira empresa é criada ao entrar; complete depois o NUIT e os dados fiscais em Configurações.</p>
       <p style="font-size:12px;color:#6b7280;">Se o botão não funcionar, copie este link para o navegador:<br/>${escapeHtml(loginUrl)}</p>`;
 
   await sendEmail(db, {

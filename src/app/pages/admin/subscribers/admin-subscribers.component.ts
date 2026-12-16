@@ -1,629 +1,313 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuditLogService } from '../../../core/services/audit-log.service';
-import { auditChanges } from '../../../core/utils/audit-changes.util';
-import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
+import { ToastService } from '../../../core/services/toast.service';
+import {
+  ACCOUNT_STATE_CLASSES,
+  ACCOUNT_STATE_LABELS,
+  AdminAccount,
+  AdminAccountState,
+  AdminAccountsService,
+  accountDisplayName
+} from '../../../core/services/admin-accounts.service';
 import { PaginationComponent, PageChangeEvent } from '../../../shared/components/pagination.component';
 
+type SortColumn = 'subscriber_code' | 'name' | 'email' | 'state' | 'companies' | 'created_at';
+
+/** Contas (subscritores). Os contribuintes de cada uma estão em /admin/subscritores/:ownerId. */
 @Component({
   selector: 'app-admin-subscribers',
   standalone: true,
-  imports: [CommonModule, FormsModule, PaginationComponent],
+  imports: [DatePipe, FormsModule, RouterLink, PaginationComponent],
   template: `
-      <div class="space-y-6">
-         <!-- Create Subscriber Modal -->
-          <div *ngIf="isCreateModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all animate-in fade-in zoom-in duration-200">
-              <div class="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                <h3 class="text-xl font-bold text-gray-800 font-serif uppercase tracking-tight">Novo Subscritor</h3>
-                <button (click)="closeCreateModal()" class="text-gray-400 hover:text-gray-600">
-                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-
-              <div class="p-6 space-y-4">
-                <div class="space-y-1">
-                  <label class="text-[10px] font-bold text-gray-500 uppercase">Nome Completo *</label>
-                  <input [(ngModel)]="newSub.full_name" type="text" placeholder="Ex: João Silva"
-                    class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                </div>
-                <div class="space-y-1">
-                  <label class="text-[10px] font-bold text-gray-500 uppercase">E-mail*</label>
-                  <input [(ngModel)]="newSub.email" type="email" placeholder="email@exemplo.com"
-                    class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                </div>
-                <div class="space-y-1">
-                  <label class="text-[10px] font-bold text-gray-500 uppercase">Palavra-passe *</label>
-                  <input [(ngModel)]="newSub.password" type="password" placeholder="Mínimo 6 caracteres"
-                    class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                </div>
-                <div class="grid grid-cols-2 gap-4">
-                  <div class="space-y-1">
-                    <label class="text-[10px] font-bold text-gray-500 uppercase">Telefone</label>
-                    <input [(ngModel)]="newSub.phone" type="text" placeholder="Ex: 84 000 0000"
-                      class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                  </div>
-                  <div class="space-y-1">
-                    <label class="text-[10px] font-bold text-gray-500 uppercase">Estado</label>
-                    <select [(ngModel)]="newSub.status" class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                      <option value="active">Activo</option>
-                      <option value="suspended">Suspenso</option>
-                    </select>
-                  </div>
-                </div>
-                <p *ngIf="createError" class="text-xs text-red-600 font-medium">{{createError }}</p>
-              </div>
-
-              <div class="p-6 bg-gray-50 border-t border-gray-100 flex space-x-3">
-                <button (click)="closeCreateModal()" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-xl hover:bg-white transition-colors text-sm font-semibold uppercase tracking-tight">
-                  Cancelar
-                </button>
-                <button (click)="createSubscriber()" [disabled]="isCreating"
-                  class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 shadow-lg shadow-blue-200 transition-all text-sm font-bold uppercase tracking-tight disabled:opacity-50">
-                  {{ isCreating ? 'A criar...' : 'Criar' }}
-                </button>
-              </div>
+    <div class="space-y-6">
+      @if (isCreateOpen()) {
+        <div class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <form (ngSubmit)="create()" class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="create-title">
+            <div class="p-6 border-b border-gray-100 bg-gray-50/50">
+              <h3 id="create-title" class="text-xl font-bold text-gray-800">Nova conta</h3>
+              <p class="text-sm text-gray-500 mt-1">O dono recebe um e-mail para confirmar a conta e definir a palavra-passe.</p>
             </div>
-          </div>
-
-        <!-- Edit Modal -->
-        <div *ngIf="isEditModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all animate-in fade-in zoom-in duration-200">
-            <div class="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <h3 class="text-xl font-bold text-gray-800 font-serif uppercase tracking-tight">Gerir Subscritor</h3>
-              <button (click)="closeEditModal()" class="text-gray-400 hover:text-gray-600">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+            <div class="p-6 space-y-4">
               <div class="space-y-1">
-                <label class="text-[10px] font-bold text-gray-500 uppercase">Nome Completo</label>
-                <input [(ngModel)]="editingSub.full_name" type="text" class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                <label for="new-name" class="text-xs font-semibold text-gray-600">Nome da conta *</label>
+                <input id="new-name" name="name" [ngModel]="newName()" (ngModelChange)="newName.set($event)" type="text" maxlength="120" placeholder="Ex.: Minha Loja, Lda"
+                  class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
               </div>
-
-              <div class="grid grid-cols-2 gap-4">
-                <div class="space-y-1">
-                  <label class="text-[10px] font-bold text-gray-500 uppercase">Telefone</label>
-                  <input [(ngModel)]="editingSub.phone" type="text" class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                </div>
-                <div class="space-y-1">
-                  <label class="text-[10px] font-bold text-gray-500 uppercase">Estado Geral</label>
-                  <select [(ngModel)]="editingSub.status" [disabled]="editingSub.id === currentUserId"
-                    class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
-                    <option value="active">Activo</option>
-                    <option value="suspended">Suspenso</option>
-                  </select>
-                </div>
+              <div class="space-y-1">
+                <label for="new-email" class="text-xs font-semibold text-gray-600">E-mail do dono *</label>
+                <input id="new-email" name="email" [ngModel]="newEmail()" (ngModelChange)="newEmail.set($event)" type="email" placeholder="dono@empresa.co.mz"
+                  class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
               </div>
-              <p *ngIf="editingSub.id === currentUserId" class="text-[10px] text-amber-600 font-medium">
-                ⚠️ Não pode suspender nem remover o seu próprio acesso.
-              </p>
+              @if (createError()) {
+                <p class="text-sm text-red-600" role="alert">{{ createError() }}</p>
+              }
             </div>
-
-            <p *ngIf="editError" class="text-xs text-red-600 font-medium px-6 pb-2">{{ editError }}</p>
-            <div class="p-6 bg-gray-50 border-t border-gray-100 flex space-x-3">
-              <button (click)="closeEditModal()" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-xl hover:bg-white transition-colors text-sm font-semibold uppercase tracking-tight">
-                Cancelar
-              </button>
-              <button (click)="saveSubscriber()" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 shadow-lg shadow-blue-200 transition-all text-sm font-bold uppercase tracking-tight">
-                Guardar
+            <div class="p-6 bg-gray-50 border-t border-gray-100 flex gap-3">
+              <button type="button" (click)="isCreateOpen.set(false)" [disabled]="isCreating()" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-xl hover:bg-white text-sm font-semibold">Cancelar</button>
+              <button type="submit" [disabled]="isCreating()" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-bold disabled:opacity-50">
+                {{ isCreating() ? 'A criar...' : 'Criar e enviar convite' }}
               </button>
             </div>
-          </div>
+          </form>
         </div>
+      }
 
-        <!-- Details Slide-over -->
-        <div *ngIf="isDetailsOpen" class="fixed inset-0 z-50 overflow-hidden">
-          <div class="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity" (click)="closeDetails()"></div>
-          <div class="fixed inset-y-0 right-0 max-w-lg w-full bg-white shadow-2xl flex flex-col transform transition-transform animate-in slide-in-from-right duration-300">
-            <div class="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <div>
-                <h3 class="text-xl font-bold text-gray-800 font-serif uppercase tracking-tight">{{ selectedSub().full_name }}</h3>
-                <p class="text-xs text-gray-500 font-medium">{{ selectedSub().email }}</p>
-              </div>
-              <button (click)="closeDetails()" class="text-gray-400 hover:text-gray-600 transition-colors">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <div class="flex-1 overflow-y-auto p-6 space-y-8">
-              <!-- Stats Grid -->
-              <div class="grid grid-cols-1 gap-4">
-                <div class="bg-gray-50 p-4 rounded-2xl border border-gray-100">
-                  <span class="text-[10px] font-bold text-gray-400 uppercase">Total Empresas</span>
-                  <p class="text-lg font-bold text-gray-800">{{ selectedSub().company_count }}</p>
-                </div>
-              </div>
-
-              <!-- Hierarchy: Companies & Users -->
-              <div class="space-y-4">
-                <h4 class="text-xs font-bold text-gray-500 uppercase tracking-widest flex items-center">
-                  <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m4 0h1m-5 10h1m4 0h1m-5-5h1m4 0h1" />
-                  </svg>
-                  Contribuintes & Utilizadores
-                </h4>
-
-                <div *ngFor="let company of selectedSub().companies" class="border border-gray-100 rounded-2xl overflow-hidden shadow-sm">
-                  <div class="bg-gray-50/50 p-4 flex justify-between items-center">
-                    <span class="font-bold text-gray-800">{{ company.name }}</span>
-                  </div>
-                  <div class="p-4 space-y-2">
-                    <div *ngFor="let user of company.company_users" class="flex items-center space-x-3 text-sm text-gray-600">
-                      <div class="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 font-bold text-xs uppercase">
-                        {{ user.profiles?.full_name?.charAt(0) || 'U' }}
-                      </div>
-                      <div class="flex flex-col">
-                        <span class="font-medium text-gray-900 leading-tight">{{ user.profiles?.full_name || 'Utilizador Desconhecido' }}</span>
-                        <span class="text-[10px] text-gray-500 line-clamp-1 truncate">{{ user.profiles?.email }}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+      <div class="flex flex-wrap justify-between items-center gap-3">
+        <h2 class="text-2xl font-bold text-gray-800">Subscritores</h2>
+        <div class="flex gap-2">
+          <button type="button" (click)="openCreate()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">+ Nova conta</button>
+          <button type="button" (click)="export()" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium">Exportar</button>
         </div>
+      </div>
 
-        <div class="flex justify-between items-center">
-          <h2 class="text-2xl font-bold text-gray-800">Gestão de Subscritores</h2>
-          <div class="flex space-x-2">
-           <button (click)="openCreateModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                </svg>
-                <span>Novo Subscritor</span>
-            </button>
-           <button (click)="exportSubscribers()" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors flex items-center space-x-2">
-              <svg class="w-4 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span>Exportar</span>
-            </button>
-          </div>
-        </div>
+      <!-- Filtros -->
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-3 items-center">
+        <input [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)" type="search" aria-label="Procurar"
+          placeholder="Procurar por conta, e-mail, contribuinte ou NUIT..."
+          class="w-full md:flex-1 min-w-0 md:min-w-[260px] px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+        <select [ngModel]="stateFilter()" (ngModelChange)="stateFilter.set($event)" aria-label="Estado" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
+          <option value="all">Todos os estados</option>
+          @for (s of states; track s) {
+            <option [value]="s">{{ stateLabels[s] }} ({{ stateCounts()[s] || 0 }})</option>
+          }
+        </select>
+        <select [ngModel]="planFilter()" (ngModelChange)="planFilter.set($event)" aria-label="Plano" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
+          <option value="all">Todos os planos</option>
+          @for (p of plans(); track p) { <option [value]="p">{{ p }}</option> }
+        </select>
+        <select [ngModel]="provinceFilter()" (ngModelChange)="provinceFilter.set($event)" aria-label="Província" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
+          <option value="all">Todas as províncias</option>
+          @for (p of provinces(); track p) { <option [value]="p">{{ p }}</option> }
+        </select>
+        <select [ngModel]="posFilter()" (ngModelChange)="posFilter.set($event)" aria-label="Ponto de Venda" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
+          <option value="all">Ponto de Venda</option>
+          <option value="with">Com POS</option>
+          <option value="without">Sem POS</option>
+        </select>
+      </div>
 
-        <!-- Filters -->
-        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-4 items-center">
-          <div class="w-full md:flex-1 min-w-0 md:min-w-[200px]">
-            <input [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)" type="text" placeholder="Procurar por nome ou email..."
-                   class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-          </div>
-          <div class="flex space-x-2">
-            <button *ngFor="let s of statuses"
-                    (click)="activeStatus.set(s.id)"
-                    [class]="activeStatus() === s.id ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors">
-              {{ s.label }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Loading State -->
-        <div *ngIf="isLoading()" class="bg-white rounded-xl shadow-sm border border-gray-100 p-12 flex flex-col items-center justify-center space-y-4">
+      @if (isLoading()) {
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-12 flex flex-col items-center gap-4">
           <div class="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-          <p class="text-gray-500 font-medium animate-pulse uppercase tracking-widest text-[10px]">A carregar subscritores...</p>
+          <p class="text-gray-500 text-sm">A carregar contas...</p>
         </div>
-
-        <!-- Subscribers Table -->
-        <div *ngIf="!isLoading()" class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+      } @else if (loadFailed()) {
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center text-gray-600">
+          <p class="mb-3">Não foi possível carregar as contas.</p>
+          <button type="button" (click)="load()" class="text-blue-600 font-semibold hover:underline">Tentar novamente</button>
+        </div>
+      } @else {
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left">
               <thead>
-                 <tr class="bg-gray-50 text-gray-500 text-[10px] uppercase tracking-wider font-semibold select-none">
-                  <th (click)="toggleSort('subscriber_code')" class="px-6 py-4 w-28 cursor-pointer hover:bg-gray-100 transition-colors">
-                    <div class="flex items-center space-x-1">
-                      <span>ID</span>
-                      <svg *ngIf="sortColumn() === 'subscriber_code'" class="w-3 h-3" [class.rotate-180]="sortDirection() === 'desc'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-                      </svg>
-                    </div>
-                  </th>
-                  <th (click)="toggleSort('full_name')" class="px-6 py-4 cursor-pointer hover:bg-gray-100 transition-colors">
-                    <div class="flex items-center space-x-1">
-                      <span>Subscritor (SaaS)</span>
-                      <svg *ngIf="sortColumn() === 'full_name'" class="w-3 h-3" [class.rotate-180]="sortDirection() === 'desc'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-                      </svg>
-                    </div>
-                  </th>
-                  <th (click)="toggleSort('email')" class="px-6 py-4 cursor-pointer hover:bg-gray-100 transition-colors">
-                    <div class="flex items-center space-x-1">
-                      <span>E-mail</span>
-                      <svg *ngIf="sortColumn() === 'email'" class="w-3 h-3" [class.rotate-180]="sortDirection() === 'desc'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-                      </svg>
-                    </div>
-                  </th>
-                  <th (click)="toggleSort('status')" class="px-6 py-4 cursor-pointer hover:bg-gray-100 transition-colors">
-                    <div class="flex items-center space-x-1">
-                      <span>Estado</span>
-                      <svg *ngIf="sortColumn() === 'status'" class="w-3 h-3" [class.rotate-180]="sortDirection() === 'desc'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-                      </svg>
-                    </div>
-                  </th>
-                  <th (click)="toggleSort('company_count')" class="px-6 py-4 cursor-pointer hover:bg-gray-100 transition-colors">
-                    <div class="flex items-center space-x-1">
-                      <span>Estrutura</span>
-                      <svg *ngIf="sortColumn() === 'company_count'" class="w-3 h-3" [class.rotate-180]="sortDirection() === 'desc'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-                      </svg>
-                    </div>
-                  </th>
-                  <th (click)="toggleSort('created_at')" class="px-6 py-4 cursor-pointer hover:bg-gray-100 transition-colors">
-                    <div class="flex items-center space-x-1">
-                      <span>Data de Criação</span>
-                      <svg *ngIf="sortColumn() === 'created_at'" class="w-3 h-3" [class.rotate-180]="sortDirection() === 'desc'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-                      </svg>
-                    </div>
-                  </th>
-                  <th class="px-6 py-4 text-center">Ações</th>
+                <tr class="bg-gray-50 text-gray-500 text-[10px] uppercase tracking-wider font-semibold">
+                  @for (col of columns; track col.id) {
+                    <th class="px-5 py-4" [attr.aria-sort]="sortColumn() === col.id ? (sortDirection() === 'asc' ? 'ascending' : 'descending') : null">
+                      <button type="button" (click)="toggleSort(col.id)" class="uppercase tracking-wider font-semibold hover:text-gray-800">
+                        {{ col.label }}{{ sortColumn() === col.id ? (sortDirection() === 'asc' ? ' ↑' : ' ↓') : '' }}
+                      </button>
+                    </th>
+                  }
+                  <th class="px-5 py-4"><span class="sr-only">Acções</span></th>
                 </tr>
               </thead>
-              <tbody>
-                 <tr *ngFor="let sub of paginatedSubscribers(); let i = index" class="border-t border-gray-100 hover:bg-gray-50 transition-colors">
-                  <td class="px-6 py-4 text-xs font-bold text-gray-500 font-mono">
-                    {{ sub.subscriber_code || '—' }}
-                  </td>
-                  <td class="px-6 py-4">
-                    <div class="flex items-center space-x-3">
-                      <div class="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 font-bold text-sm uppercase">
-                        {{ sub.full_name?.charAt(0) || 'U' }}
-                      </div>
-                      <span class="font-medium text-gray-900 leading-tight">{{ sub.full_name }}</span>
-                      <span *ngIf="sub.id === currentUserId" class="px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] font-extrabold rounded-md uppercase">Você</span>
-                    </div>
-                  </td>
-                  <td class="px-6 py-4 text-sm text-gray-700">
-                    {{ sub.email }}
-                  </td>
-                  <td class="px-6 py-4">
-                    <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border"
-                          [ngClass]="getStatusClass(sub.status || 'active')">
-                      {{ sub.status || 'Activo' }}
-                    </span>
-                  </td>
-                  <td class="px-6 py-4 text-sm text-gray-700">
-                    <p class="font-medium">{{ sub.company_count }} Contribuintes</p>
-                    <p class="text-xs text-gray-500">{{ sub.user_count }} Utilizadores</p>
-                  </td>
-                  <td class="px-6 py-4 text-sm text-gray-700">
-                    {{ sub.created_at | date:'dd/MM/yyyy':'+0200' }}
-                  </td>
-                  <td class="px-6 py-4 text-center">
-                    <div class="flex justify-center space-x-3">
-                      <button *ngIf="sub.status !== 'suspended' && sub.id !== currentUserId" (click)="toggleSuspend(sub)"
-                              title="Suspender" class="text-red-600 hover:text-red-800">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                        </svg>
-                      </button>
-                      <button *ngIf="sub.status === 'suspended'" (click)="toggleSuspend(sub)"
-                              title="Ativar" class="text-green-600 hover:text-green-800">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                      </button>
-                      <button (click)="openEditModal(sub)" class="text-blue-600 hover:text-blue-800" title="Editar Perfil">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                        </svg>
-                      </button>
-                      <button (click)="openDetails(sub)" class="text-orange-600 hover:text-orange-800" title="Ver Hierarquia">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7" />
-                        </svg>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+              <tbody class="divide-y divide-gray-100">
+                @for (account of paginated(); track account.owner_id) {
+                  <tr class="hover:bg-gray-50 transition-colors cursor-pointer" (click)="open(account)">
+                    <td class="px-5 py-4 text-xs font-bold text-gray-500 font-mono">{{ account.subscriber_code || '—' }}</td>
+                    <td class="px-5 py-4">
+                      <a [routerLink]="['/admin/subscritores', account.owner_id]" (click)="$event.stopPropagation()" class="font-medium text-gray-900 hover:text-blue-700">{{ displayName(account) }}</a>
+                      @if (account.slug && account.state !== 'deleted') {
+                        <p class="text-[11px] text-ispc-orange font-mono">{{ account.slug }}</p>
+                      }
+                    </td>
+                    <td class="px-5 py-4 text-sm text-gray-700">
+                      {{ account.email }}
+                      @if (account.owner_name && account.owner_name !== account.email) {
+                        <p class="text-xs text-gray-500">{{ account.owner_name }}</p>
+                      }
+                    </td>
+                    <td class="px-5 py-4">
+                      <span class="text-[11px] px-2 py-0.5 rounded-full font-bold border whitespace-nowrap" [class]="stateClasses[account.state]">{{ stateLabels[account.state] }}</span>
+                    </td>
+                    <td class="px-5 py-4 text-sm text-gray-700">
+                      <span class="font-medium">{{ account.companies.length }}</span>
+                      @if (account.companies.length) {
+                        <p class="text-xs text-gray-500 max-w-[220px] truncate">{{ companySummary(account) }}</p>
+                      }
+                    </td>
+                    <td class="px-5 py-4 text-sm text-gray-700">{{ account.created_at | date:'dd/MM/yyyy':'+0200' }}</td>
+                    <td class="px-5 py-4 text-right whitespace-nowrap">
+                      @if (account.state === 'pending') {
+                        <button type="button" (click)="$event.stopPropagation(); resend(account)" [disabled]="resendingId() !== null"
+                          class="text-sm text-blue-600 font-medium hover:underline disabled:opacity-50">
+                          {{ resendingId() === account.owner_id ? 'A enviar...' : 'Reenviar convite' }}
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="7" class="p-12 text-center text-gray-500">Nenhuma conta encontrada.</td></tr>
+                }
               </tbody>
             </table>
-            <div *ngIf="paginatedSubscribers().length === 0" class="p-12 text-center text-gray-500">
-              Nenhum subscritor encontrado.
-            </div>
+          </div>
         </div>
-
-        <!-- Pagination -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-100 mt-1">
-          <app-pagination
-            [totalItems]="filteredSubscribers().length"
-            [pageSizeOptions]="[10, 20, 50]"
-            [defaultPageSize]="10"
-            (pageChange)="onPageChange($event)">
-          </app-pagination>
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100">
+          <app-pagination [totalItems]="filtered().length" [pageSizeOptions]="[10, 20, 50]" [defaultPageSize]="10" (pageChange)="onPageChange($event)"></app-pagination>
         </div>
-      </div>
+      }
     </div>
   `
 })
 export class AdminSubscribersComponent implements OnInit {
-  subscribers = signal<any[]>([]);
-  searchTerm = signal('');
-  activeStatus = signal('all');
-  isLoading = signal(false);
+  private accountsService = inject(AdminAccountsService);
+  private supabase = inject(SupabaseService);
+  private auditLog = inject(AuditLogService);
+  private toast = inject(ToastService);
+  private router = inject(Router);
 
-  // Pagination state
+  readonly stateLabels = ACCOUNT_STATE_LABELS;
+  readonly stateClasses = ACCOUNT_STATE_CLASSES;
+  readonly states = Object.keys(ACCOUNT_STATE_LABELS) as AdminAccountState[];
+  readonly displayName = accountDisplayName;
+  readonly columns: { id: SortColumn; label: string }[] = [
+    { id: 'subscriber_code', label: 'ID' },
+    { id: 'name', label: 'Conta' },
+    { id: 'email', label: 'Dono' },
+    { id: 'state', label: 'Estado' },
+    { id: 'companies', label: 'Contribuintes' },
+    { id: 'created_at', label: 'Criada em' }
+  ];
+
+  accounts = signal<AdminAccount[]>([]);
+  isLoading = signal(true);
+  loadFailed = signal(false);
+  resendingId = signal<string | null>(null);
+
+  searchTerm = signal('');
+  stateFilter = signal<'all' | AdminAccountState>('all');
+  planFilter = signal('all');
+  provinceFilter = signal('all');
+  posFilter = signal<'all' | 'with' | 'without'>('all');
+  /** Empresas com Ponto de Venda activo (admin_pos_overview). */
+  private posCompanies = signal<Set<string>>(new Set());
+
+  sortColumn = signal<SortColumn>('created_at');
+  sortDirection = signal<'asc' | 'desc'>('desc');
   currentPage = signal(1);
   pageSize = signal(10);
 
-  // Create Modal
-  isCreateModalOpen = false;
-  isCreating = false;
-  createError = '';
-  newSub: any = { status: 'active' };
+  isCreateOpen = signal(false);
+  isCreating = signal(false);
+  createError = signal('');
+  newName = signal('');
+  newEmail = signal('');
 
-  // Phase 2 & 3: UI Logic
-  isEditModalOpen = false;
-  editError = '';
-  isDetailsOpen = false;
-  editingSub: any = {};
-  selectedSub = signal<any>({});
-  currentUserId: string | null = null;
+  stateCounts = computed(() => {
+    const counts: Partial<Record<AdminAccountState, number>> = {};
+    for (const a of this.accounts()) counts[a.state] = (counts[a.state] ?? 0) + 1;
+    return counts;
+  });
+  plans = computed(() => this.distinct('plan'));
+  provinces = computed(() => this.distinct('province'));
 
-  // Sorting
-  sortColumn = signal<string>('subscriber_code');
-  sortDirection = signal<'asc' | 'desc'>('asc');
-
-  statuses = [
-    { id: 'all', label: 'Todos' },
-    { id: 'active', label: 'Ativos' },
-    { id: 'suspended', label: 'Suspensos' }
-  ];
-
-  filteredSubscribers = computed(() => {
-    // Use a copy to avoid mutating the Signal's array in place
-    let list = [...this.subscribers()];
-
-    if (this.activeStatus() !== 'all') {
-      list = list.filter(s => (s.status || 'active') === this.activeStatus());
-    }
-
+  filtered = computed(() => {
     const term = this.searchTerm().trim().toLowerCase();
-    if (term) {
-      list = list.filter(s =>
-        s.full_name?.toLowerCase().includes(term) ||
-        s.email?.toLowerCase().includes(term) ||
-        s.subscriber_code?.toLowerCase().includes(term)
-      );
-    }
+    const state = this.stateFilter();
+    const plan = this.planFilter();
+    const province = this.provinceFilter();
+    const pos = this.posFilter();
+    const withPos = this.posCompanies();
 
-    const col = this.sortColumn();
-    const dir = this.sortDirection();
-
-    list.sort((a, b) => {
-      let valA = a[col] ?? '';
-      let valB = b[col] ?? '';
-      if (typeof valA === 'string') valA = valA.toLowerCase();
-      if (typeof valB === 'string') valB = valB.toLowerCase();
-      if (valA < valB) return dir === 'asc' ? -1 : 1;
-      if (valA > valB) return dir === 'asc' ? 1 : -1;
-      return 0;
+    const list = this.accounts().filter(a => {
+      if (state !== 'all' && a.state !== state) return false;
+      if (plan !== 'all' && !a.companies.some(c => c.plan === plan)) return false;
+      if (province !== 'all' && !a.companies.some(c => c.province === province)) return false;
+      if (pos !== 'all' && a.companies.some(c => withPos.has(c.id)) !== (pos === 'with')) return false;
+      if (!term) return true;
+      return [a.account_name, a.slug, a.owner_name, a.email, a.phone, a.subscriber_code,
+        ...a.companies.flatMap(c => [c.name, c.nuit, c.company_code])]
+        .some(value => value?.toLowerCase().includes(term));
     });
 
-    return list;
+    const column = this.sortColumn();
+    const direction = this.sortDirection() === 'asc' ? 1 : -1;
+    const key = (a: AdminAccount): string | number => {
+      switch (column) {
+        case 'name': return accountDisplayName(a).toLowerCase();
+        case 'companies': return a.companies.length;
+        case 'state': return ACCOUNT_STATE_LABELS[a.state];
+        default: return (a[column] ?? '').toLowerCase();
+      }
+    };
+    return list.sort((a, b) => {
+      const x = key(a);
+      const y = key(b);
+      return x < y ? -direction : x > y ? direction : 0;
+    });
   });
 
-  paginatedSubscribers = computed(() => {
-    const list = this.filteredSubscribers();
-    const start = (this.currentPage() - 1) * this.pageSize();
+  paginated = computed(() => {
+    const list = this.filtered();
+    // Um filtro pode deixar menos páginas do que a actual.
+    const lastPage = Math.max(1, Math.ceil(list.length / this.pageSize()));
+    const start = (Math.min(this.currentPage(), lastPage) - 1) * this.pageSize();
     return list.slice(start, start + this.pageSize());
   });
 
-  constructor(private supabase: SupabaseService, private auditLogService: AuditLogService, private confirmDialog: ConfirmDialogService) { }
-
-  async ngOnInit() {
-    const { data } = await this.supabase.auth.getUser();
-    this.currentUserId = data?.user?.id ?? null;
-    this.loadSubscribers();
+  ngOnInit() {
+    this.load();
+    this.loadPos();
   }
 
-  async loadSubscribers() {
+  async load() {
     this.isLoading.set(true);
-
+    this.loadFailed.set(false);
     try {
-      const { data, error } = await this.supabase.db
-        .from('profiles')
-        .select(`
-            *,
-            companies (
-              id,
-              name,
-              company_users (
-                user_id,
-                profiles:profiles!company_users_user_id_fkey (full_name, email)
-              )
-            )
-          `)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-
-      const formatted = data?.map((s) => {
-        const companies = s.companies || [];
-        const companyCount = companies.length;
-        const uniqueUsers = new Set<string>();
-        companies.forEach((c: any) => {
-          c.company_users?.forEach((cu: any) => uniqueUsers.add(cu.user_id));
-        });
-        return {
-          ...s,
-          company_count: companyCount,
-          user_count: uniqueUsers.size
-        };
-      }) || [];
-
-      this.subscribers.set(formatted);
+      this.accounts.set(await this.accountsService.list());
     } catch (error) {
-      console.error('Error loading subscribers:', error);
+      console.error('Erro ao carregar contas:', error);
+      this.loadFailed.set(true);
     } finally {
       this.isLoading.set(false);
     }
   }
-  getStatusClass(status: string) {
-    switch (status) {
-      case 'active': return 'bg-green-100 text-green-700 border-green-200';
-      case 'suspended': return 'bg-red-100 text-red-700 border-red-200';
-      default: return 'bg-green-100 text-green-700 border-green-200';
-    }
-  }
 
-  async toggleSuspend(subscriber: any) {
-    // O administrador não pode bloquear o próprio acesso ao back office.
-    if (subscriber.id === this.currentUserId) return;
-    const isSuspending = subscriber.status !== 'suspended';
-    const confirmed = await this.confirmDialog.confirm({
-      title: isSuspending ? 'Suspender Subscritor?' : 'Ativar Subscritor?',
-      message: isSuspending
-        ? `O acesso de "${subscriber.full_name}" será suspenso imediatamente.`
-        : `O acesso de "${subscriber.full_name}" será reativado.`,
-      confirmLabel: isSuspending ? 'Suspender' : 'Ativar',
-      danger: isSuspending
-    });
-    if (!confirmed) return;
-
-    const newStatus = isSuspending ? 'suspended' : 'active';
-    const { error } = await this.supabase.db
-      .from('profiles')
-      .update({ status: newStatus })
-      .eq('id', subscriber.id);
-
+  private async loadPos() {
+    const { data, error } = await this.supabase.db.rpc('admin_pos_overview');
     if (error) {
-      console.error('Error updating status:', error);
+      console.error('Erro ao carregar o Ponto de Venda:', error);
       return;
     }
-
-    await this.auditLogService.log(
-      newStatus === 'suspended' ? 'Subscritor Suspenso' : 'Subscritor Ativado',
-      'admin_subscribers',
-      { subscriber_id: subscriber.id, new_status: newStatus },
-      subscriber.id,
-      subscriber.full_name
-    );
-
-    this.loadSubscribers();
+    this.posCompanies.set(new Set((data ?? []).filter((r: any) => r.enabled).map((r: any) => r.company_id as string)));
   }
 
-  toggleSort(column: string) {
+  private distinct(field: 'plan' | 'province'): string[] {
+    const values = this.accounts().flatMap(a => a.companies.map(c => c[field]));
+    return [...new Set(values.filter((v): v is string => !!v))].sort();
+  }
+
+  companySummary(account: AdminAccount): string {
+    return account.companies.map(c => c.name).join(', ');
+  }
+
+  open(account: AdminAccount) {
+    this.router.navigate(['/admin/subscritores', account.owner_id]);
+  }
+
+  toggleSort(column: SortColumn) {
     if (this.sortColumn() === column) {
-      this.sortDirection.set(this.sortDirection() === 'asc' ? 'desc' : 'asc');
+      this.sortDirection.update(d => (d === 'asc' ? 'desc' : 'asc'));
     } else {
       this.sortColumn.set(column);
       this.sortDirection.set('asc');
     }
-  }
-
-  /** Valores antes da edição, para a auditoria registar só o que mudou. */
-  private originalSub: any = null;
-
-  openEditModal(sub: any) {
-    this.editingSub = { ...sub };
-    this.originalSub = { ...sub };
-    this.isEditModalOpen = true;
-  }
-
-  closeEditModal() {
-    this.isEditModalOpen = false;
-    this.editingSub = {};
-    this.editError = '';
-  }
-
-  async saveSubscriber() {
-    if (this.editingSub.id === this.currentUserId && this.editingSub.status === 'suspended') {
-      this.editError = 'Não pode suspender o seu próprio acesso.';
-      return;
-    }
-    const { error } = await this.supabase.db
-      .from('profiles')
-      .update({
-        full_name: this.editingSub.full_name,
-        phone: this.editingSub.phone,
-        status: this.editingSub.status
-      })
-      .eq('id', this.editingSub.id);
-
-    if (error) {
-      console.error('Error saving profile:', error);
-      this.editError = 'Erro ao guardar perfil. Tente novamente.';
-      return;
-    }
-
-    await this.auditLogService.log(
-      'Perfil de Subscritor Atualizado',
-      'admin_subscribers',
-      auditChanges(this.originalSub, {
-        full_name: this.editingSub.full_name,
-        phone: this.editingSub.phone,
-        status: this.editingSub.status
-      }),
-      this.editingSub.id,
-      this.editingSub.full_name
-    );
-
-    this.closeEditModal();
-    this.loadSubscribers();
-  }
-
-  openDetails(sub: any) {
-    this.selectedSub.set(sub);
-    this.isDetailsOpen = true;
-  }
-
-  closeDetails() {
-    this.isDetailsOpen = false;
-    this.selectedSub.set({});
-  }
-
-  async exportSubscribers() {
-    const data = this.filteredSubscribers();
-    if (data.length === 0) return;
-    
-    await this.auditLogService.log(
-      'Exportação de Subscritores',
-      'admin_subscribers',
-      { records_count: data.length }
-    );
-
-    const headers = ['ID', 'Nome', 'E-mail', 'Telefone', 'Estado', 'Contribuintes', 'Utilizadores', 'Data de Criação'];
-
-    const rows = data.map(s => [
-      `"${s.subscriber_code || ''}"`,
-      `"${(s.full_name || '').replace(/"/g, '""')}"`,
-      `"${(s.email || '').replace(/"/g, '""')}"`,
-      `"${(s.phone || 'N/A').replace(/"/g, '""')}"`,
-      `"${s.status === 'suspended' ? 'Suspenso' : 'Activo'}"`,
-      s.company_count ?? 0,
-      s.user_count ?? 0,
-      `"${s.created_at ? new Date(s.created_at).toLocaleDateString('pt-MZ') : 'N/A'}"`
-    ]);
-
-    const csvContent = '\uFEFF'
-      + headers.join(';') + '\n'
-      + rows.map(r => r.join(';')).join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-
-    const timestamp = new Date().toISOString().split('T')[0];
-    link.setAttribute('href', url);
-    link.setAttribute('download', `subscritores_${timestamp}.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   }
 
   onPageChange(event: PageChangeEvent) {
@@ -631,62 +315,69 @@ export class AdminSubscribersComponent implements OnInit {
     this.pageSize.set(event.pageSize);
   }
 
-  openCreateModal() {
-    this.newSub = { status: 'active' };
-    this.createError = '';
-    this.isCreateModalOpen = true;
+  async resend(account: AdminAccount) {
+    this.resendingId.set(account.owner_id);
+    await this.accountsService.resendInvite(account);
+    this.resendingId.set(null);
   }
 
-  closeCreateModal() {
-    this.isCreateModalOpen = false;
-    this.newSub = { status: 'active' };
-    this.createError = '';
+  openCreate() {
+    this.newName.set('');
+    this.newEmail.set('');
+    this.createError.set('');
+    this.isCreateOpen.set(true);
   }
 
-  async createSubscriber() {
-    if (!this.newSub.full_name || !this.newSub.email || !this.newSub.password) {
-      this.createError = 'Nome, e-mail e palavra-passe são obrigatórios.';
-      return;
-    }
-    if (this.newSub.password.length < 8) {
-      this.createError = 'A palavra-passe deve ter pelo menos 8 caracteres.';
+  async create() {
+    if (this.isCreating()) return;
+    const name = this.newName().trim();
+    const email = this.newEmail().trim();
+    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.createError.set('Indique o nome da conta e um e-mail válido.');
       return;
     }
 
-    this.isCreating = true;
-    this.createError = '';
-
+    this.isCreating.set(true);
+    this.createError.set('');
     try {
-      // Create user via Edge Function (server-side, with service role key)
-      const { data, error } = await this.supabase.client.functions.invoke('admin-create-user', {
-        body: {
-          email: this.newSub.email.trim().toLowerCase(),
-          password: this.newSub.password,
-          full_name: this.newSub.full_name.trim(),
-          phone: this.newSub.phone || null,
-          status: this.newSub.status
-        }
-      });
-
-      if (error || !data?.success) {
-        this.createError = data?.error || error?.message || 'Erro ao criar subscritor.';
-        return;
-      }
-
-      await this.auditLogService.log(
-        'Novo Subscritor Criado',
-        'admin_subscribers',
-        { name: this.newSub.full_name, email: this.newSub.email },
-        data.userId,
-        this.newSub.full_name
-      );
-
-      this.closeCreateModal();
-      this.loadSubscribers();
-    } catch (error: any) {
-      this.createError = error.message || 'Erro ao criar subscritor.';
+      const { emailSent } = await this.accountsService.create(name, email);
+      this.isCreateOpen.set(false);
+      if (emailSent) this.toast.success(`Conta criada. Convite enviado para ${email}.`);
+      else this.toast.error('A conta foi criada, mas o e-mail não foi enviado. Use "Reenviar convite".');
+      await this.load();
+    } catch (error) {
+      this.createError.set((error as Error).message);
     } finally {
-      this.isCreating = false;
+      this.isCreating.set(false);
     }
+  }
+
+  /** Uma linha por contribuinte (as contas ainda sem contribuintes também aparecem). */
+  async export() {
+    const accounts = this.filtered();
+    if (accounts.length === 0) return;
+    await this.auditLog.log('Exportação de Subscritores', 'admin_subscribers', { records_count: accounts.length });
+
+    const date = (value: string | null | undefined) => (value ? new Date(value).toLocaleDateString('pt-MZ') : '');
+    // As células que começam por = + - @ seriam lidas como fórmulas pelo Excel.
+    const cell = (value: unknown) => {
+      const text = String(value ?? '');
+      return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+    };
+    const headers = ['ID Conta', 'Conta', 'Endereço', 'Dono', 'E-mail', 'Telefone', 'Estado', 'Criada em',
+      'ID Contribuinte', 'Contribuinte', 'NUIT', 'Província', 'Plano', 'Data Limite Plano'];
+    const rows = accounts.flatMap(a => {
+      const base = [a.subscriber_code, accountDisplayName(a), a.slug, a.owner_name, a.email, a.phone, ACCOUNT_STATE_LABELS[a.state], date(a.created_at)];
+      if (a.companies.length === 0) return [[...base, '', '', '', '', '', '']];
+      return a.companies.map(c => [...base, c.company_code, c.name, c.nuit, c.province, c.plan, date(c.plan_expiry)]);
+    });
+
+    const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(cell).join(';')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `subscritores_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 }

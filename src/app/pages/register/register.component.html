@@ -11,7 +11,7 @@
       </div>
 
       @if (pendingEmail()) {
-        <app-email-code-step [email]="pendingEmail()" (verified)="enterAccount()" (back)="pendingEmail.set('')" />
+        <app-email-code-step [email]="pendingEmail()" (verified)="continueToPassword()" (back)="pendingEmail.set('')" />
       } @else {
       @if (googleSignInAvailable) {
         <app-google-sign-in-button variant="light" />
@@ -29,17 +29,17 @@
 
       <form [formGroup]="registerForm" (ngSubmit)="onSubmit()" class="space-y-4">
         <mat-form-field appearance="outline" class="w-full">
-          <mat-label>{{ 'auth.register.companyName' | t }}</mat-label>
+          <mat-label>{{ 'auth.register.accountName' | t }}</mat-label>
           <input
             matInput
             type="text"
-            formControlName="companyName"
-            [placeholder]="'auth.register.companyNamePlaceholder' | t"
+            formControlName="accountName"
+            [placeholder]="'auth.register.accountNamePlaceholder' | t"
             autocomplete="organization"
           />
           <mat-icon matPrefix class="text-gray-400">business</mat-icon>
-          @if (getErrorMessage('companyName')) {
-            <mat-error>{{ getErrorMessage('companyName') }}</mat-error>
+          @if (getErrorMessage('accountName')) {
+            <mat-error>{{ getErrorMessage('accountName') }}</mat-error>
           }
         </mat-form-field>
 
@@ -57,37 +57,6 @@
             <mat-error>{{ getErrorMessage('email') }}</mat-error>
           }
         </mat-form-field>
-
-        <mat-form-field appearance="outline" class="w-full">
-          <mat-label>{{ 'common.fields.password' | t }}</mat-label>
-          <input
-            matInput
-            [type]="hidePassword() ? 'password' : 'text'"
-            formControlName="password"
-            [placeholder]="'auth.register.passwordPlaceholder' | t"
-            autocomplete="new-password"
-          />
-          <mat-icon matPrefix class="text-gray-400">lock</mat-icon>
-          <button
-            mat-icon-button
-            matSuffix
-            type="button"
-            [attr.aria-label]="'auth.register.togglePassword' | t"
-            (click)="hidePassword.set(!hidePassword())"
-          >
-            <mat-icon>{{ hidePassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
-          </button>
-          @if (getErrorMessage('password')) {
-            <mat-error>{{ getErrorMessage('password') }}</mat-error>
-          }
-        </mat-form-field>
-
-        <div class="rounded-xl border border-orange-200 bg-orange-50/60 px-3 py-2">
-          <mat-checkbox formControlName="loadDemoData" color="primary">
-            <span class="text-sm font-medium text-gray-800">{{ 'auth.register.loadDemoData' | t }}</span>
-          </mat-checkbox>
-          <p class="text-xs text-gray-600 ml-10 -mt-1">{{ 'auth.register.loadDemoDataHint' | t }}</p>
-        </div>
 
         <app-turnstile></app-turnstile>
 

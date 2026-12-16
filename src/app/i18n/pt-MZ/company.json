@@ -220,7 +220,8 @@
     "recordClients": "clientes",
     "recordDeclarations": "declarações",
     "hasRecords": "Não é possível eliminar uma empresa que já possui registos ({records}).",
-    "deleteFailed": "Não foi possível eliminar a empresa."
+    "deleteFailed": "Não foi possível eliminar a empresa.",
+    "lastCompany": "A conta tem de ter pelo menos uma empresa. Crie outra antes de eliminar esta."
   },
   "documentTemplates": {
     "classic": {

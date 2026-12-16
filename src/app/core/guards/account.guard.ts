@@ -43,6 +43,9 @@ async function resolveAccount(deps: GuardDeps, state: RouterStateSnapshot): Prom
     return false;
   }
 
+  // Conta suspensa pelo back office: ninguém entra, nem os convidados.
+  if (accountService.activeAccount()?.status === 'suspended') return router.parseUrl('/sem-acesso');
+
   return true;
 }
 

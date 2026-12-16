@@ -4,6 +4,7 @@ import { AuthService } from '../services/auth.service';
 import { AccountDeletionService } from '../services/account-deletion.service';
 
 export const DELETION_PENDING_URL = '/conta-em-eliminacao';
+export const SET_PASSWORD_URL = '/definir-senha';
 
 export const authGuard: CanActivateFn = async (route, state) => {
   const authService = inject(AuthService);
@@ -18,6 +19,8 @@ export const authGuard: CanActivateFn = async (route, state) => {
       router.navigate(['/entrar'], { queryParams: { error: 'suspended' } });
       return false;
     }
+    // Email confirmado mas palavra-passe por definir: termina primeiro a criação da conta.
+    if (authService.needsPassword()) return router.createUrlTree([SET_PASSWORD_URL]);
     // Conta em eliminação (30 dias de carência): só o ecrã para cancelar.
     const user = authService.currentUser();
     if (user && !state.url.startsWith(DELETION_PENDING_URL)) {

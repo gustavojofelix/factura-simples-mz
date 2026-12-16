@@ -21,7 +21,9 @@
     "noAccessSuffix": ".",
     "askOwner": "Ask the account owner to invite you, or sign in as another user.",
     "goToMyAccounts": "Go to my accounts",
-    "signInAsOther": "Sign in as another user"
+    "signInAsOther": "Sign in as another user",
+    "suspendedTitle": "Account suspended",
+    "suspendedText": "This account has been suspended by the administrators. Please contact support for more information."
   },
   "slug": {
     "required": "Choose your account address.",

@@ -220,7 +220,8 @@
     "recordClients": "clients",
     "recordDeclarations": "declarations",
     "hasRecords": "A company that already has records ({records}) cannot be deleted.",
-    "deleteFailed": "Could not delete the company."
+    "deleteFailed": "Could not delete the company.",
+    "lastCompany": "An account must have at least one company. Create another one before deleting this one."
   },
   "documentTemplates": {
     "classic": {

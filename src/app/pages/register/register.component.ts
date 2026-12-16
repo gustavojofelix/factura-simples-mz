@@ -6,14 +6,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { LegalDialogComponent } from '../../shared/components/legal-dialog.component';
 import { AuthService } from '../../core/services/auth.service';
 import { LandingCmsService } from '../../core/services/landing-cms.service';
-import { AccountService } from '../../core/services/account.service';
 import { ACCOUNT_SLUG_PATTERN, slugifyAccount } from '../../core/utils/tenant.util';
 import { t } from '../../core/i18n/i18n';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -23,9 +21,10 @@ import { TurnstileComponent } from '../../shared/components/turnstile/turnstile.
 import { EmailCodeStepComponent } from '../../shared/components/email-code-step/email-code-step.component';
 
 /**
- * Registo para o teste de 14 dias: só nome da empresa, email e palavra-passe.
- * O endereço da conta sai do nome da empresa (o servidor resolve colisões) e a
- * primeira empresa é criada logo a seguir, em /configurar-empresa.
+ * Registo para o teste de 14 dias: só o nome da conta e o email. Depois do
+ * código enviado por email segue para /definir-senha (palavra-passe e dados de
+ * demonstração). O endereço da conta sai do nome (o servidor resolve colisões) e
+ * a primeira empresa é criada ao entrar, em /configurar-empresa.
  */
 @Component({
   selector: 'app-register',
@@ -38,7 +37,6 @@ import { EmailCodeStepComponent } from '../../shared/components/email-code-step/
     MatFormFieldModule,
     MatInputModule,
     MatIconModule,
-    MatCheckboxModule,
     MatProgressSpinnerModule,
     MatSnackBarModule,
     MatDialogModule,
@@ -54,7 +52,6 @@ import { EmailCodeStepComponent } from '../../shared/components/email-code-step/
 export class RegisterComponent implements OnInit {
   registerForm: FormGroup;
   isLoading = signal(false);
-  hidePassword = signal(true);
   /** Email à espera do código de confirmação (vazio = formulário de registo). */
   pendingEmail = signal('');
   @ViewChild(TurnstileComponent) captcha?: TurnstileComponent;
@@ -66,14 +63,11 @@ export class RegisterComponent implements OnInit {
     private router: Router,
     private snackBar: MatSnackBar,
     private dialog: MatDialog,
-    private cmsService: LandingCmsService,
-    private accountService: AccountService
+    private cmsService: LandingCmsService
   ) {
     this.registerForm = this.fb.group({
-      companyName: ['', [Validators.required, Validators.minLength(2)]],
-      email: ['', [Validators.required, Validators.email]],
-      password: ['', [Validators.required, Validators.minLength(8)]],
-      loadDemoData: [true]
+      accountName: ['', [Validators.required, Validators.minLength(2)]],
+      email: ['', [Validators.required, Validators.email]]
     });
   }
 
@@ -81,9 +75,9 @@ export class RegisterComponent implements OnInit {
     this.cmsService.loadAllContent().catch(() => {});
   }
 
-  /** Endereço sugerido a partir do nome da empresa (ou do email, se o nome não servir). */
-  private accountSlugFor(companyName: string, email: string): string {
-    const fromName = slugifyAccount(companyName);
+  /** Endereço sugerido a partir do nome da conta (ou do email, se o nome não servir). */
+  private accountSlugFor(accountName: string, email: string): string {
+    const fromName = slugifyAccount(accountName);
     if (ACCOUNT_SLUG_PATTERN.test(fromName)) return fromName;
     const fromEmail = slugifyAccount(email.split('@')[0] || '');
     if (ACCOUNT_SLUG_PATTERN.test(fromEmail)) return fromEmail;
@@ -98,15 +92,13 @@ export class RegisterComponent implements OnInit {
 
     this.isLoading.set(true);
 
-    const { companyName, email, password, loadDemoData } = this.registerForm.value;
-    const name = (companyName as string).trim();
+    const { accountName, email } = this.registerForm.value;
+    const name = (accountName as string).trim();
     const captchaToken = await this.captcha?.getToken();
     const result = await this.authService.signUp(
       email,
-      password,
       name,
       this.accountSlugFor(name, email),
-      !!loadDemoData,
       captchaToken
     );
     this.captcha?.reset();
@@ -119,7 +111,7 @@ export class RegisterComponent implements OnInit {
     }
 
     if (result.success) {
-      await this.enterAccount();
+      this.continueToPassword();
     } else {
       this.isLoading.set(false);
       this.snackBar.open(result.error || t('auth.messages.signUpError'), t('common.actions.close'), {
@@ -129,22 +121,9 @@ export class RegisterComponent implements OnInit {
     }
   }
 
-  /** Conta criada e sessão iniciada: segue para a conta (ou para a sua configuração). */
-  async enterAccount() {
-    this.isLoading.set(true);
-    this.snackBar.open(t('auth.messages.accountCreated'), t('common.actions.close'), {
-      duration: 3000,
-      panelClass: ['success-snackbar']
-    });
-
-    // O slug final pode ter recebido um sufixo se já estava ocupado.
-    const target = await this.accountService.resolvePostLoginTarget();
-    this.isLoading.set(false);
-    if (target.kind === 'external') {
-      window.location.href = target.url;
-    } else {
-      this.router.navigate([target.route]);
-    }
+  /** Email confirmado e sessão iniciada: falta definir a palavra-passe. */
+  continueToPassword() {
+    this.router.navigate(['/definir-senha'], { replaceUrl: true });
   }
 
   getErrorMessage(field: string): string {

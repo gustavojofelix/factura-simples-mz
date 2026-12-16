@@ -21,7 +21,9 @@
     "noAccessSuffix": ".",
     "askOwner": "Peça ao titular da conta que o convide, ou entre com outro utilizador.",
     "goToMyAccounts": "Ir para as minhas contas",
-    "signInAsOther": "Entrar com outro utilizador"
+    "signInAsOther": "Entrar com outro utilizador",
+    "suspendedTitle": "Conta suspensa",
+    "suspendedText": "Esta conta foi suspensa pela administração. Contacte o suporte para mais informações."
   },
   "slug": {
     "required": "Escolha o endereço da sua conta.",

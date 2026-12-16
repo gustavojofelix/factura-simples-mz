@@ -220,7 +220,8 @@
     "recordClients": "clients",
     "recordDeclarations": "déclarations",
     "hasRecords": "Impossible de supprimer une entreprise qui possède déjà des enregistrements ({records}).",
-    "deleteFailed": "Impossible de supprimer l'entreprise."
+    "deleteFailed": "Impossible de supprimer l'entreprise.",
+    "lastCompany": "Un compte doit avoir au moins une entreprise. Créez-en une autre avant de supprimer celle-ci."
   },
   "documentTemplates": {
     "classic": {
