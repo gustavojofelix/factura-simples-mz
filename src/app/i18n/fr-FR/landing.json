@@ -128,7 +128,9 @@
     "errors": {
       "required": "Ce champ est obligatoire.",
       "email": "Saisissez une adresse e-mail valide.",
-      "minLength": "Au moins {min} caractères."
+      "minLength": "Au moins {min} caractères.",
+      "sendFailed": "Votre message n'a pas pu être envoyé. Veuillez réessayer dans un instant.",
+      "rateLimited": "Trop de messages envoyés. Veuillez réessayer dans une heure."
     }
   },
   "footer": {

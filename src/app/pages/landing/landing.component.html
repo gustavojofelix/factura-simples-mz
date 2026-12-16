@@ -457,6 +457,12 @@
                 {{ getContactError('mensagem') }}
               </span>
             </div>
+            @if (contactError) {
+              <span class="field-error" role="alert">
+                <i class="fas fa-exclamation-circle"></i>
+                {{ contactError }}
+              </span>
+            }
             <button type="submit" class="btn-contact-submit" [class.loading]="contactLoading" [disabled]="contactLoading">
               @if (contactLoading) {
                 <i class="fas fa-circle-notch fa-spin"></i> {{ 'landing.contact.form.sending' | t }}

@@ -128,7 +128,9 @@
     "errors": {
       "required": "This field is required.",
       "email": "Enter a valid email address.",
-      "minLength": "At least {min} characters."
+      "minLength": "At least {min} characters.",
+      "sendFailed": "Your message could not be sent. Please try again in a moment.",
+      "rateLimited": "Too many messages sent. Please try again in an hour."
     }
   },
   "footer": {

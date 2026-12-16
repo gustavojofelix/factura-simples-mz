@@ -17,6 +17,7 @@ import { animate, state, style, transition, trigger } from '@angular/animations'
 import { LoginFormComponent } from '../../shared/components/login-form/login-form.component';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { LandingCmsService } from '../../core/services/landing-cms.service';
+import { SupabaseService } from '../../core/services/supabase.service';
 import { currentLocale, t } from '../../core/i18n/i18n';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { LanguageSwitcherComponent } from '../../shared/components/language-switcher/language-switcher.component';
@@ -67,6 +68,7 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   openFaqIndex: number | null = null;
   contactSuccess = false;
   contactLoading = false;
+  contactError = '';
   privacyOpen = false;
   termsOpen = false;
   cookieConsentVisible = false;
@@ -181,7 +183,8 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     private subscriptionService: SubscriptionService,
     public cmsService: LandingCmsService,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private supabase: SupabaseService
   ) {}
 
   async ngOnInit() {
@@ -455,23 +458,38 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async onContactSubmit() {
+    if (this.contactLoading) return;
     if (this.contactForm.invalid) {
       this.contactForm.markAllAsTouched();
       return;
     }
 
     this.contactLoading = true;
+    this.contactError = '';
     this.cdr.markForCheck();
 
-    await new Promise(resolve => setTimeout(resolve, 1200));
-
-    this.contactLoading = false;
-    this.contactSuccess = true;
-    this.cdr.markForCheck();
+    const { nome, email, assunto, mensagem } = this.contactForm.value;
+    try {
+      const { data, error } = await this.supabase.client.functions.invoke('contact-form', {
+        body: { name: nome, email, subject: assunto, message: mensagem }
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error('contact-form: unexpected response');
+      this.contactSuccess = true;
+    } catch (e: any) {
+      console.error('Error sending contact message:', e);
+      this.contactError = t(e?.context?.status === 429
+        ? 'landing.contact.errors.rateLimited'
+        : 'landing.contact.errors.sendFailed');
+    } finally {
+      this.contactLoading = false;
+      this.cdr.markForCheck();
+    }
   }
 
   resetContact() {
     this.contactSuccess = false;
+    this.contactError = '';
     this.contactForm.reset();
     this.cdr.markForCheck();
   }

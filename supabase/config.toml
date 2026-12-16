@@ -87,3 +87,11 @@ entrypoint = "./functions/delete-account/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/pos-pair-terminal/index.ts"
+
+
+# Formulário de contacto da página inicial: o visitante não tem sessão. O
+# destinatário é fixo no servidor e há limite de envios por hora.
+[functions.contact-form]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/contact-form/index.ts"
