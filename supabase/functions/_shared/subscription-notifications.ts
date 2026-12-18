@@ -28,6 +28,7 @@ import {
   getCompanyNotificationSettings,
 } from "./notification-recipients.ts";
 import { type EmailLanguage, getUserLanguage, type Localized, pick } from "./i18n.ts";
+import { accountUrlForCompany } from "./account-url.ts";
 import { fetchOfficeGestInvoicePdf, type InvoicePdfResult } from "./officegest.ts";
 
 export type NotifySource = "webhook" | "manual" | "resend";
@@ -338,12 +339,47 @@ const CLIENT_TEXT = {
     "en-GB": "The invoice for this payment is still being issued and will be sent to you shortly. If you do not receive it, please contact customer support.",
     "fr-FR": "La facture de ce paiement est en cours d'émission et vous sera envoyée prochainement. Si vous ne la recevez pas, contactez l'assistance client.",
   } as Localized,
+  /** Plano activo, mas a empresa ainda tem os dados de demonstração. */
+  setupDemo: {
+    "pt-MZ": "Antes de emitir facturas, falta um passo: a empresa ainda tem dados de demonstração, incluindo um NUIT fictício. Entre na aplicação, escolha \"Remover dados de demonstração\" no aviso do topo e preencha os dados reais da empresa (NUIT, endereço e actividade). A remoção apaga tudo o que criou durante o teste.",
+    "en-GB": "One step left before issuing invoices: your company still has demo data, including a fictitious NUIT. Sign in, choose \"Remove demo data\" in the notice at the top and fill in your company's real details (NUIT, address and activity). Removing it deletes everything you created during the trial.",
+    "fr-FR": "Il reste une étape avant d'émettre des factures : votre entreprise contient encore des données de démonstration, dont un NUIT fictif. Connectez-vous, choisissez « Supprimer les données de démonstration » dans l'avis en haut de la page et renseignez les données réelles de l'entreprise (NUIT, adresse et activité). La suppression efface tout ce que vous avez créé pendant l'essai.",
+  } as Localized,
+  /** Plano activo e empresa ainda sem NUIT. */
+  setupCompany: {
+    "pt-MZ": "Antes de emitir facturas, complete os dados da empresa (NUIT, endereço e actividade) em Configurações > Empresa.",
+    "en-GB": "Before issuing invoices, complete your company details (NUIT, address and activity) in Settings > Company.",
+    "fr-FR": "Avant d'émettre des factures, complétez les données de l'entreprise (NUIT, adresse et activité) dans Paramètres > Entreprise.",
+  } as Localized,
+  setupAction: { "pt-MZ": "Configurar a empresa", "en-GB": "Set up company", "fr-FR": "Configurer l'entreprise" } as Localized,
   thanks: {
     "pt-MZ": "Agradecemos a sua preferência. Pode continuar a utilizar todas as funcionalidades sem interrupções.",
     "en-GB": "Thank you for choosing ISPC Fácil. You can continue to use all features without interruption.",
     "fr-FR": "Merci de votre confiance. Vous pouvez continuer à utiliser toutes les fonctionnalités sans interruption.",
   } as Localized,
 };
+
+type CompanySetup = { pending: "demo" | "company"; url: string };
+
+/** O que falta configurar na empresa para poder facturar (null = nada). Nunca lança. */
+async function loadCompanySetup(db: DbClient, payment: Row): Promise<CompanySetup | null> {
+  try {
+    // deno-lint-ignore no-explicit-any
+    const { data: blocked, error } = await (db as any).rpc("company_demo_blocks_invoicing", {
+      p_company_id: payment.company_id,
+    });
+    if (error) console.warn("[subscription-notify] company_demo_blocks_invoicing:", error.message ?? error);
+    const pending = blocked === true
+      ? "demo"
+      : payment.companies && !String(payment.companies.nuit ?? "").trim()
+      ? "company"
+      : null;
+    return pending ? { pending, url: await accountUrlForCompany(db, payment.company_id) } : null;
+  } catch (e) {
+    console.warn("[subscription-notify] company setup lookup threw:", e);
+    return null;
+  }
+}
 
 function clientHtml(
   payment: Row,
@@ -354,6 +390,7 @@ function clientHtml(
   period: { start: string; end: string; queued: boolean } | null = null,
   invoiceNumber: string | null = null,
   invoiceAttached = false,
+  setup: CompanySetup | null = null,
 ): string {
   const t = CLIENT_TEXT;
   const L = language;
@@ -371,6 +408,12 @@ function clientHtml(
     : invoiceAttached && invoiceNumber
       ? noticeBox(pick(t.invoiceAttached, L)(escapeHtml(invoiceNumber)))
       : noticeBox(escapeHtml(pick(t.invoiceLater, L)));
+  const setupNote = setup
+    ? noticeBox(
+      `${escapeHtml(pick(setup.pending === "demo" ? t.setupDemo : t.setupCompany, L))}<br/><br/>` +
+        `<a href="${escapeHtml(setup.url)}" style="color:#f16c39;font-weight:600;">${escapeHtml(pick(t.setupAction, L))}</a>`,
+    )
+    : "";
   const inner = `
     <p>${pick(t.hello, L)} <strong>${escapeHtml(ownerName || pick(t.dearClient, L))}</strong>,</p>
     <p>${intro}</p>
@@ -388,6 +431,7 @@ function clientHtml(
       [pick(t.validUntil, L), periodEnd],
       ...(invoiceNumber ? [[pick(t.invoice, L), invoiceNumber] as [string, string]] : []),
     ])}
+    ${setupNote}
     ${invoiceNote}
     <p>${pick(t.thanks, L)}</p>`;
   return emailLayout(pick(free ? t.titleAssigned : t.title, L), inner, undefined, L);
@@ -551,6 +595,7 @@ export async function notifySubscriptionActivated(
 
     let client: NotifyPartResult = { ok: true, status: "already_sent" };
     if (needClient) {
+      const setup = await loadCompanySetup(db, payment);
       client = partFromSend(
         await sendEmail(db, {
           ...common,
@@ -560,7 +605,7 @@ export async function notifySubscriptionActivated(
           subject: pick(isComplimentary(payment) ? CLIENT_TEXT.subjectAssigned : CLIENT_TEXT.subject, owner.language),
           html: clientHtml(
             payment, owner.fullName, clientPeriodEnd, plan, owner.language, clientPeriod,
-            invoice.number, !!attachments,
+            invoice.number, !!attachments, setup,
           ),
           attachments,
         }),

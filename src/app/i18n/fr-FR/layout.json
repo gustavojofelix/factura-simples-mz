@@ -68,6 +68,8 @@
     "choosePlan": "Choisir une formule"
   },
   "demo": {
+    "blockedTitle": "Supprimez les données de démonstration pour émettre des factures",
+    "blockedBody": "Votre formule est active, mais l'entreprise contient encore des données d'exemple, dont un NUIT fictif. Pour émettre des factures, supprimez-les et configurez l'entreprise avec vos données réelles.",
     "title": "Vous consultez des données de démonstration",
     "body": "L'entreprise est remplie de données d'exemple (données de l'entreprise, clients, produits et factures) pour tout explorer, y compris le calcul de l'ISPC. Quand vous serez prêt à commencer pour de vrai, supprimez-les et configurez l'entreprise avec vos données réelles.",
     "remove": "Supprimer les données de démonstration",

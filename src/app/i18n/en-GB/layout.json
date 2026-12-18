@@ -68,6 +68,8 @@
     "choosePlan": "Choose a plan"
   },
   "demo": {
+    "blockedTitle": "Remove the demo data to issue invoices",
+    "blockedBody": "Your plan is active, but the company still has sample data, including a fictitious NUIT. To issue invoices, remove it and set up the company with your real details.",
     "title": "You are viewing demo data",
     "body": "The company is filled with sample data (company details, clients, products and invoices) so you can explore everything, including the ISPC calculation. When you are ready to start for real, remove it and set up the company with your real details.",
     "remove": "Remove demo data",

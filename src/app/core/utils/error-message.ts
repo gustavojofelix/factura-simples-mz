@@ -57,6 +57,7 @@ const CONSTRAINT_MESSAGES: Array<[RegExp, string]> = [
 /** Códigos enviados em DETAIL pelas funções/triggers da base de dados. */
 const DETAIL_MESSAGES: Record<string, string> = {
   DUPLICATE_COMPANY_NUIT: 'errors.constraints.companyNuit',
+  DEMO_DATA_ACTIVE: 'errors.details.demoDataActive',
   SUBSCRIPTION_EXPIRED: 'errors.details.subscriptionExpired',
   SUBSCRIPTION_DOWNGRADE_BLOCKED: 'errors.details.downgradeBlocked',
   SUBSCRIPTION_QUEUE_LIMIT: 'errors.details.queueLimit',

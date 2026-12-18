@@ -42,6 +42,7 @@
     "invalidProductType": "Tipo de produto inválido (use Produto ou Serviço)."
   },
   "details": {
+    "demoDataActive": "Esta empresa ainda tem dados de demonstração. Antes de emitir facturas, o titular da conta tem de os remover no aviso do topo da página e configurar a empresa com os dados reais.",
     "subscriptionExpired": "A subscrição desta empresa expirou. Renove o plano em Configurações → Subscrição para continuar.",
     "downgradeBlocked": "Não é possível voltar ao período de teste depois de subscrever um plano pago.",
     "queueLimit": "Já tem mais de 1 ano de subscrição pago à frente.",

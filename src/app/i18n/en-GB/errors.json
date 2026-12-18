@@ -42,6 +42,7 @@
     "invalidProductType": "Invalid product type (use Product or Service)."
   },
   "details": {
+    "demoDataActive": "This company still has demo data. Before issuing invoices, the account owner must remove it using the notice at the top of the page and set up the company with its real details.",
     "subscriptionExpired": "This company's subscription has expired. Renew the plan in Settings → Subscription to continue.",
     "downgradeBlocked": "You cannot return to the free trial after subscribing to a paid plan.",
     "queueLimit": "You already have more than 1 year of paid subscription ahead.",

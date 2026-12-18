@@ -68,6 +68,8 @@
     "choosePlan": "Escolher Plano"
   },
   "demo": {
+    "blockedTitle": "Remova os dados de demonstração para emitir facturas",
+    "blockedBody": "O seu plano está activo, mas a empresa ainda tem dados de exemplo, incluindo um NUIT fictício. Para emitir facturas, remova-os e configure a empresa com os seus dados reais.",
     "title": "Está a ver dados de demonstração",
     "body": "A empresa está preenchida com dados de exemplo (dados da empresa, clientes, produtos e facturas) para explorar tudo, incluindo o cálculo do ISPC. Quando quiser começar a sério, remova-os e configure a empresa com os seus dados reais.",
     "remove": "Remover dados de demonstração",

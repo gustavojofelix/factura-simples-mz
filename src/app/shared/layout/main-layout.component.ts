@@ -1,4 +1,4 @@
-import { Component, signal, computed } from '@angular/core';
+import { Component, signal, computed, untracked } from '@angular/core';
 import { isSubscriptionFreeUrl } from '../../core/guards/subscription.guard';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -123,6 +123,8 @@ export class MainLayoutComponent {
       && (role === 'owner' || role === 'admin');
   });
 
+  private subscriptionStatus = computed(() => this.subscriptionService.subscription()?.status);
+
   nonSuspendedCompanies = computed(() => {
     return this.companyService.companies().filter(c => c.status !== 'suspended');
   });
@@ -144,7 +146,14 @@ export class MainLayoutComponent {
       if (company) {
         this.subscriptionService.loadSubscription(company.id);
       }
-      this.demoData.refresh(company?.id ?? null);
+    });
+
+    // Também quando o estado da subscrição muda: ao activar um plano pago, a
+    // demonstração passa a impedir a emissão de facturas.
+    effect(() => {
+      const companyId = this.companyService.activeCompany()?.id ?? null;
+      this.subscriptionStatus();
+      untracked(() => this.demoData.refresh(companyId));
     });
 
     // Se a subscrição da empresa activa expirar (ou se mudar para uma empresa

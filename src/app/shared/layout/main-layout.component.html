@@ -287,8 +287,8 @@
               <div class="flex items-start">
                 <mat-icon class="mr-3 !text-2xl text-sky-600">science</mat-icon>
                 <div class="flex-1">
-                  <h3 class="font-bold text-slate-900 mb-1 text-base">{{ 'layout.demo.title' | t }}</h3>
-                  <p class="text-sm text-slate-600 mb-3 leading-relaxed">{{ 'layout.demo.body' | t }}</p>
+                  <h3 class="font-bold text-slate-900 mb-1 text-base">{{ (demoData.blocksInvoicing() ? 'layout.demo.blockedTitle' : 'layout.demo.title') | t }}</h3>
+                  <p class="text-sm text-slate-600 mb-3 leading-relaxed">{{ (demoData.blocksInvoicing() ? 'layout.demo.blockedBody' : 'layout.demo.body') | t }}</p>
                   <button mat-stroked-button type="button" (click)="removeDemoData()" [disabled]="isRemovingDemoData()" class="!h-10">
                     <mat-icon>delete_sweep</mat-icon>
                     {{ 'layout.demo.remove' | t }}
