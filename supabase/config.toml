@@ -25,6 +25,13 @@ enabled = true
 verify_jwt = true
 entrypoint = "./functions/admin-create-user/index.ts"
 
+# E-mail de follow-up a um subscritor (back office). O papel admin é verificado
+# dentro da função.
+[functions.admin-follow-up]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/admin-follow-up/index.ts"
+
 [functions.sync-officegest]
 enabled = true
 verify_jwt = true

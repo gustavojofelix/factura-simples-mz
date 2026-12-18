@@ -6,6 +6,7 @@ import { AuditLogService } from '../../../core/services/audit-log.service';
 import { auditChanges } from '../../../core/utils/audit-changes.util';
 import { ActivityService, ActivityType } from '../../../core/services/activity.service';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
+import { planState } from '../../../core/services/admin-accounts.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { friendlyFunctionError } from '../../../core/utils/error-message';
 import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.component';
@@ -458,9 +459,18 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
           </div>
         </div>
 
-       <div class="flex justify-between items-center">
+       <div class="flex flex-wrap justify-between items-center gap-3">
             <h2 class="text-2xl font-bold text-gray-800">Contribuintes</h2>
-            <div class="flex space-x-2">
+            <div class="flex flex-wrap gap-2">
+              <select [ngModel]="expiryFilter()" (ngModelChange)="expiryFilter.set($event)" aria-label="Validade do plano" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-white">
+                <option value="all">Validade do plano</option>
+                <option value="expired">Plano expirado</option>
+                <option value="valid">Plano não expirado</option>
+              </select>
+              <select [ngModel]="planFilter()" (ngModelChange)="planFilter.set($event)" aria-label="Plano" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-white">
+                <option value="all">Todos os planos</option>
+                <option *ngFor="let p of plans()" [value]="p">{{ p }}</option>
+              </select>
               <button *ngIf="canCreate()" (click)="openCreateModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2 text-sm">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -591,9 +601,9 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
                         {{ company.plan || 'TRIAL' }}
                       </span>
                       <span *ngIf="company.plan_expiry" class="text-[10px] mt-1"
-                            [class.text-red-600]="isPlanExpired(company.plan_expiry)"
-                            [class.text-gray-500]="!isPlanExpired(company.plan_expiry)">
-                        Expira: {{ company.plan_expiry | date:'dd/MM/yyyy' }}
+                            [class.text-red-600]="isPlanExpired(company)"
+                            [class.text-gray-500]="!isPlanExpired(company)">
+                        {{ isPlanExpired(company) ? 'Expirou:' : 'Expira:' }} {{ company.plan_expiry | date:'dd/MM/yyyy' }}
                       </span>
                       <span *ngIf="!company.plan_expiry" class="text-[10px] text-gray-400 mt-1">Sem data limite</span>
                     </div>
@@ -667,7 +677,7 @@ import { AdminAssignPlanDialogComponent } from './admin-assign-plan-dialog.compo
               </tbody>
             </table>
             <div *ngIf="filteredCompanies().length === 0" class="p-12 text-center text-gray-500">
-              {{ canCreate() ? 'Esta conta ainda não tem contribuintes.' : 'Sem contribuintes.' }}
+              {{ companies().length ? 'Nenhum contribuinte com estes filtros.' : canCreate() ? 'Esta conta ainda não tem contribuintes.' : 'Sem contribuintes.' }}
             </div>
           </div>
         </div>
@@ -796,8 +806,15 @@ export class AdminCompaniesComponent implements OnInit {
   sortColumn = signal<string>('company_code');
   sortDirection = signal<'asc' | 'desc'>('asc');
 
+  expiryFilter = signal<'all' | 'valid' | 'expired'>('all');
+  planFilter = signal('all');
+  plans = computed(() => [...new Set(this.companies().map(c => c.plan as string))].sort());
+
   filteredCompanies = computed(() => {
-    let list = this.companies();
+    const expiry = this.expiryFilter();
+    const plan = this.planFilter();
+    let list = this.companies().filter(c =>
+      (expiry === 'all' || planState(c) === expiry) && (plan === 'all' || c.plan === plan));
 
     // Apply Sorting
     const col = this.sortColumn();
@@ -886,6 +903,7 @@ export class AdminCompaniesComponent implements OnInit {
           owner_name: c.profiles?.full_name || 'N/A',
           last_access: c.profiles?.last_sign_in_at || null,
           plan: activeSub?.plan_name || 'Trial',
+          plan_status: activeSub?.status || null,
           plan_expiry: activeSub?.next_billing_date || null,
           user_count: c.company_users?.[0]?.count || 0
         };
@@ -897,9 +915,8 @@ export class AdminCompaniesComponent implements OnInit {
     }
   }
 
-  isPlanExpired(date: string | null): boolean {
-    if (!date) return false;
-    return new Date(date) < new Date();
+  isPlanExpired(company: any): boolean {
+    return planState(company) === 'expired';
   }
 
   getActivityLabel(key: string): string {

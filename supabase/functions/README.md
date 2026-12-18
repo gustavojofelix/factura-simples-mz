@@ -42,6 +42,7 @@ Estas lêem as variáveis acima e não enviam e-mail se elas faltarem:
 - `subscription-notify`
 - `send-tax-reminders`
 - `contact-form`
+- `admin-follow-up`
 
 ## Envio partilhado (`_shared/email.ts`)
 
@@ -161,7 +162,7 @@ em Receitas, e a LTS recebe um aviso por e-mail.
 A chave anónima (pública) passa no `verify_jwt` da plataforma, por isso cada
 função verifica quem a chama:
 
-- `admin-create-user`, `sync-officegest`, `subscription-notify`: administradores da plataforma (o `sync-officegest` aceita também o service role, usado pelo `sislog-webhook`).
+- `admin-create-user`, `admin-follow-up`, `sync-officegest`, `subscription-notify`: administradores da plataforma (o `sync-officegest` aceita também o service role, usado pelo `sislog-webhook`).
 - `process-subscription-payment`, `process-document`, `notify-admin`: utilizador autenticado.
 - `sislog-webhook`: segredo `SISLOG_WEBHOOK_SECRET`.
 - `contact-form`: pública (visitantes sem sessão). Destinatário fixo no servidor e limite de 5 mensagens por hora por IP e 60 no total.

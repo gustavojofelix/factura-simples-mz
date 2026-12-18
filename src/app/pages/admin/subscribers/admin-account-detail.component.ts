@@ -9,16 +9,19 @@ import {
   ACCOUNT_STATE_LABELS,
   AdminAccount,
   AdminAccountsService,
-  accountDisplayName
+  accountDisplayName,
+  accountLastActivity,
+  canFollowUp
 } from '../../../core/services/admin-accounts.service';
 import { friendlyErrorMessage } from '../../../core/utils/error-message';
+import { AdminFollowUpDialogComponent } from './admin-follow-up-dialog.component';
 import { AdminCompaniesComponent } from '../companies/admin-companies.component';
 
 /** Uma conta: dados do dono, estado e os seus contribuintes. */
 @Component({
   selector: 'app-admin-account-detail',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink, AdminCompaniesComponent],
+  imports: [DatePipe, FormsModule, RouterLink, AdminCompaniesComponent, AdminFollowUpDialogComponent],
   template: `
     <div class="space-y-6">
       <a routerLink="/admin/subscritores" class="inline-block text-sm text-gray-600 hover:text-gray-900">← Subscritores</a>
@@ -39,6 +42,9 @@ import { AdminCompaniesComponent } from '../companies/admin-companies.component'
               <div class="flex flex-wrap items-start gap-2 text-sm font-medium">
                 @if (a.state === 'pending') {
                   <button type="button" (click)="resend(a)" [disabled]="busy()" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">Reenviar convite</button>
+                }
+                @if (canFollowUp(a)) {
+                  <button type="button" (click)="isFollowUpOpen.set(true)" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">Follow-up por e-mail</button>
                 }
                 <button type="button" (click)="openEdit(a)" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Editar</button>
                 @if (a.owner_id !== currentUserId()) {
@@ -64,11 +70,21 @@ import { AdminCompaniesComponent } from '../companies/admin-companies.component'
             <div><dt class="text-xs text-gray-500">Telefone</dt><dd class="text-gray-900">{{ a.phone || '—' }}</dd></div>
             <div><dt class="text-xs text-gray-500">Utilizadores</dt><dd class="text-gray-900">{{ a.user_count }}</dd></div>
             <div><dt class="text-xs text-gray-500">Criada em</dt><dd class="text-gray-900">{{ a.created_at | date:'dd/MM/yyyy':'+0200' }}</dd></div>
-            <div><dt class="text-xs text-gray-500">Último login</dt><dd class="text-gray-900">{{ a.last_sign_in_at ? (a.last_sign_in_at | date:'dd/MM/yyyy HH:mm':'+0200') : '—' }}</dd></div>
+            <div><dt class="text-xs text-gray-500">Último login</dt><dd class="text-gray-900">{{ a.last_sign_in_at ? (a.last_sign_in_at | date:'dd/MM/yyyy HH:mm':'+0200') : '—' }}</dd>
+              @if (a.email) {
+                <a routerLink="/admin/auditoria" [queryParams]="{ utilizador: a.email, categoria: 'auth' }" class="text-xs text-blue-600 hover:underline">Ver entradas e saídas</a>
+              }
+            </div>
+            <div><dt class="text-xs text-gray-500">Última utilização</dt><dd class="text-gray-900">{{ lastActivity(a) ? (lastActivity(a) | date:'dd/MM/yyyy HH:mm':'+0200') : 'Nunca entrou' }}</dd></div>
+            <div><dt class="text-xs text-gray-500">Último follow-up</dt><dd class="text-gray-900">{{ a.last_follow_up_at ? (a.last_follow_up_at | date:'dd/MM/yyyy HH:mm':'+0200') : '—' }}</dd></div>
           </dl>
         </section>
 
         <app-admin-companies class="block" [ownerId]="a.owner_id" [canCreate]="canCreate()" (created)="load()" />
+
+        @if (isFollowUpOpen()) {
+          <app-admin-follow-up-dialog [account]="a" (closed)="onFollowUpClosed($event)" />
+        }
 
         @if (isEditOpen()) {
           <div class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -117,6 +133,8 @@ export class AdminAccountDetailComponent implements OnInit {
   readonly stateLabels = ACCOUNT_STATE_LABELS;
   readonly stateClasses = ACCOUNT_STATE_CLASSES;
   readonly displayName = accountDisplayName;
+  readonly lastActivity = accountLastActivity;
+  readonly canFollowUp = canFollowUp;
 
   account = signal<AdminAccount | null>(null);
   isLoading = signal(true);
@@ -126,6 +144,7 @@ export class AdminAccountDetailComponent implements OnInit {
   /** Numa conta pendente a primeira empresa é criada pelo próprio dono, ao entrar. */
   canCreate = computed(() => ['active', 'no_account'].includes(this.account()?.state ?? ''));
 
+  isFollowUpOpen = signal(false);
   isEditOpen = signal(false);
   editError = signal('');
   edit = { account_name: '', owner_name: '', phone: '' };
@@ -158,6 +177,11 @@ export class AdminAccountDetailComponent implements OnInit {
     this.busy.set(true);
     if (await this.accountsService.toggleSuspend(account)) await this.load();
     this.busy.set(false);
+  }
+
+  onFollowUpClosed(sent: boolean) {
+    this.isFollowUpOpen.set(false);
+    if (sent) this.load();
   }
 
   openEdit(account: AdminAccount) {

@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { PaginationComponent, PageChangeEvent } from '../../../shared/components/pagination.component';
 import { AuditLogRow, auditCsvCell, auditDetailsText, describeAuditLog } from '../../../core/utils/audit-formatter.util';
@@ -35,7 +36,7 @@ interface AdminAuditLogRow extends AuditLogRow {
 
       <!-- Advanced Filters -->
       <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <!-- Filter by Subscriber -->
           <div class="flex flex-col space-y-1">
             <label class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Subscritor</label>
@@ -63,6 +64,17 @@ interface AdminAuditLogRow extends AuditLogRow {
               class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 outline-none">
               <option value="all">Todas as Categorias</option>
               <option *ngFor="let cat of categories" [value]="cat.id">{{ cat.label }}</option>
+            </select>
+          </div>
+
+          <!-- Entradas e saídas -->
+          <div class="flex flex-col space-y-1">
+            <label for="access-filter" class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Entradas e saídas</label>
+            <select id="access-filter" [(ngModel)]="selectedAccess" (change)="onAccessChange()"
+              class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="all">Todos os registos</option>
+              <option value="login">Só entradas (login)</option>
+              <option value="logout">Só saídas (logout)</option>
             </select>
           </div>
 
@@ -141,6 +153,7 @@ export class AdminAuditLogsComponent implements OnInit {
   selectedUserEmail = 'all';
   selectedCompanyId = 'all';
   selectedCategory = 'all';
+  selectedAccess: 'all' | 'login' | 'logout' = 'all';
   startDate = '';
   endDate = '';
 
@@ -182,10 +195,15 @@ export class AdminAuditLogsComponent implements OnInit {
   totalLogsCount = signal(0);
 
   private preferences = inject(PreferencesService);
+  private route = inject(ActivatedRoute);
 
   constructor(private supabase: SupabaseService) {}
 
   async ngOnInit() {
+    // Ligação "Ver entradas e saídas" da ficha do subscritor.
+    const params = this.route.snapshot.queryParamMap;
+    this.selectedUserEmail = params.get('utilizador') || 'all';
+    this.selectedCategory = params.get('categoria') || 'all';
     await this.loadFilterMetadata();
     await this.loadLogs();
   }
@@ -216,6 +234,12 @@ export class AdminAuditLogsComponent implements OnInit {
     }
   }
 
+  /** As entradas e saídas são da categoria 'auth': outra categoria daria sempre uma lista vazia. */
+  onAccessChange() {
+    if (this.selectedAccess !== 'all') this.selectedCategory = 'auth';
+    this.applyFilters();
+  }
+
   applyFilters() {
     this.currentPage.set(1);
     this.loadLogs();
@@ -232,6 +256,10 @@ export class AdminAuditLogsComponent implements OnInit {
 
     if (this.selectedCategory !== 'all') {
       query = query.eq('category', this.selectedCategory);
+    }
+    if (this.selectedAccess !== 'all') {
+      // Textos gravados pelo AuthService ao entrar e ao sair.
+      query = query.eq('action', this.selectedAccess === 'login' ? 'Entrou no Sistema (Login)' : 'Saiu do Sistema (Logout)');
     }
     if (this.selectedUserEmail !== 'all') {
       query = query.eq('user_email', this.selectedUserEmail);
@@ -300,6 +328,7 @@ export class AdminAuditLogsComponent implements OnInit {
     this.selectedUserEmail = 'all';
     this.selectedCompanyId = 'all';
     this.selectedCategory = 'all';
+    this.selectedAccess = 'all';
     this.startDate = '';
     this.endDate = '';
     this.searchTerm.set('');

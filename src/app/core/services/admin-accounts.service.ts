@@ -5,6 +5,7 @@ import { ConfirmDialogService } from './confirm-dialog.service';
 import { ToastService } from './toast.service';
 import { auditChanges } from '../utils/audit-changes.util';
 import { friendlyErrorMessage, friendlyFunctionError } from '../utils/error-message';
+import { maputoToday } from './subscription.service';
 
 export type AdminAccountState = 'active' | 'pending' | 'suspended' | 'no_account' | 'deleted';
 
@@ -16,6 +17,7 @@ export interface AdminAccountCompany {
   province: string | null;
   status: string | null;
   plan: string | null;
+  plan_status?: string | null;
   plan_expiry: string | null;
 }
 
@@ -32,6 +34,10 @@ export interface AdminAccount {
   state: AdminAccountState;
   created_at: string;
   last_sign_in_at: string | null;
+  /** Última utilização (login, sessão renovada, auditoria ou factura emitida). */
+  last_activity_at?: string | null;
+  last_follow_up_at?: string | null;
+  language?: string | null;
   user_count: number;
   companies: AdminAccountCompany[];
 }
@@ -55,6 +61,29 @@ export const ACCOUNT_STATE_CLASSES: Record<AdminAccountState, string> = {
 /** Nome a mostrar: o da conta ou, sem conta, o do utilizador. */
 export function accountDisplayName(account: AdminAccount): string {
   return account.account_name || account.owner_name || account.email || '—';
+}
+
+export type PlanState = 'valid' | 'expired';
+
+/** O dia do fim do plano ainda conta como válido, tal como no servidor. */
+export function planState(plan: { plan_status?: string | null; plan_expiry: string | null }): PlanState {
+  if (plan.plan_status && plan.plan_status !== 'active' && plan.plan_status !== 'trialing') return 'expired';
+  return plan.plan_expiry && plan.plan_expiry.slice(0, 10) < maputoToday() ? 'expired' : 'valid';
+}
+
+/** Expirado se algum dos contribuintes tiver o plano expirado; null se não tiver contribuintes. */
+export function accountPlanState(account: AdminAccount): PlanState | null {
+  if (account.companies.length === 0) return null;
+  return account.companies.some(c => planState(c) === 'expired') ? 'expired' : 'valid';
+}
+
+export function accountLastActivity(account: AdminAccount): string | null {
+  return account.last_activity_at ?? account.last_sign_in_at;
+}
+
+/** Só faz sentido acompanhar quem já pode entrar (as pendentes têm "Reenviar convite"). */
+export function canFollowUp(account: AdminAccount): boolean {
+  return !!account.email && (account.state === 'active' || account.state === 'no_account');
 }
 
 /** Gestão de contas no back office. As mensagens ficam em português (só administradores). */
@@ -98,6 +127,23 @@ export class AdminAccountsService {
       'Convite de Conta Reenviado',
       'admin_subscribers',
       { email: account.email },
+      account.owner_id,
+      accountDisplayName(account)
+    );
+  }
+
+  /** E-mail de acompanhamento ao dono. Lança um Error com a mensagem a mostrar. */
+  async sendFollowUp(account: AdminAccount, subject: string, message: string): Promise<void> {
+    const fallback = 'Não foi possível enviar o e-mail.';
+    const { data, error } = await this.supabase.client.functions.invoke('admin-follow-up', {
+      body: { userId: account.owner_id, subject, message }
+    });
+    if (error) throw new Error(await friendlyFunctionError(error, fallback));
+    if (!data?.success) throw new Error(data?.error || fallback);
+    await this.auditLog.log(
+      'Follow-up Enviado ao Subscritor',
+      'admin_subscribers',
+      { email: account.email, subject },
       account.owner_id,
       accountDisplayName(account)
     );

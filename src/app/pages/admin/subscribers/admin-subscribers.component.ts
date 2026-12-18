@@ -11,17 +11,22 @@ import {
   AdminAccount,
   AdminAccountState,
   AdminAccountsService,
-  accountDisplayName
+  PlanState,
+  accountDisplayName,
+  accountLastActivity,
+  canFollowUp,
+  planState
 } from '../../../core/services/admin-accounts.service';
+import { AdminFollowUpDialogComponent } from './admin-follow-up-dialog.component';
 import { PaginationComponent, PageChangeEvent } from '../../../shared/components/pagination.component';
 
-type SortColumn = 'subscriber_code' | 'name' | 'email' | 'state' | 'companies' | 'created_at';
+type SortColumn = 'subscriber_code' | 'name' | 'email' | 'state' | 'companies' | 'last_activity' | 'created_at';
 
 /** Contas (subscritores). Os contribuintes de cada uma estão em /admin/subscritores/:ownerId. */
 @Component({
   selector: 'app-admin-subscribers',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink, PaginationComponent],
+  imports: [DatePipe, FormsModule, RouterLink, PaginationComponent, AdminFollowUpDialogComponent],
   template: `
     <div class="space-y-6">
       @if (isCreateOpen()) {
@@ -56,6 +61,10 @@ type SortColumn = 'subscriber_code' | 'name' | 'email' | 'state' | 'companies' |
         </div>
       }
 
+      @if (followUpAccount(); as target) {
+        <app-admin-follow-up-dialog [account]="target" (closed)="onFollowUpClosed($event)" />
+      }
+
       <div class="flex flex-wrap justify-between items-center gap-3">
         <h2 class="text-2xl font-bold text-gray-800">Subscritores</h2>
         <div class="flex gap-2">
@@ -78,6 +87,18 @@ type SortColumn = 'subscriber_code' | 'name' | 'email' | 'state' | 'companies' |
         <select [ngModel]="planFilter()" (ngModelChange)="planFilter.set($event)" aria-label="Plano" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
           <option value="all">Todos os planos</option>
           @for (p of plans(); track p) { <option [value]="p">{{ p }}</option> }
+        </select>
+        <select [ngModel]="expiryFilter()" (ngModelChange)="expiryFilter.set($event)" aria-label="Validade do plano" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
+          <option value="all">Validade do plano</option>
+          <option value="expired">Plano expirado</option>
+          <option value="valid">Plano não expirado</option>
+        </select>
+        <select [ngModel]="usageFilter()" (ngModelChange)="usageFilter.set($event)" aria-label="Utilização" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
+          <option value="all">Utilização</option>
+          <option value="7">Sem usar há 7 dias ou mais</option>
+          <option value="15">Sem usar há 15 dias ou mais</option>
+          <option value="30">Sem usar há 30 dias ou mais</option>
+          <option value="never">Nunca entrou</option>
         </select>
         <select [ngModel]="provinceFilter()" (ngModelChange)="provinceFilter.set($event)" aria-label="Província" class="px-4 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50">
           <option value="all">Todas as províncias</option>
@@ -141,6 +162,12 @@ type SortColumn = 'subscriber_code' | 'name' | 'email' | 'state' | 'companies' |
                         <p class="text-xs text-gray-500 max-w-[220px] truncate">{{ companySummary(account) }}</p>
                       }
                     </td>
+                    <td class="px-5 py-4 text-sm text-gray-700">
+                      {{ lastActivity(account) ? (lastActivity(account) | date:'dd/MM/yyyy':'+0200') : 'Nunca entrou' }}
+                      @if (account.last_follow_up_at) {
+                        <p class="text-xs text-gray-500">Follow-up: {{ account.last_follow_up_at | date:'dd/MM/yyyy':'+0200' }}</p>
+                      }
+                    </td>
                     <td class="px-5 py-4 text-sm text-gray-700">{{ account.created_at | date:'dd/MM/yyyy':'+0200' }}</td>
                     <td class="px-5 py-4 text-right whitespace-nowrap">
                       @if (account.state === 'pending') {
@@ -148,11 +175,13 @@ type SortColumn = 'subscriber_code' | 'name' | 'email' | 'state' | 'companies' |
                           class="text-sm text-blue-600 font-medium hover:underline disabled:opacity-50">
                           {{ resendingId() === account.owner_id ? 'A enviar...' : 'Reenviar convite' }}
                         </button>
+                      } @else if (canFollowUp(account)) {
+                        <button type="button" (click)="$event.stopPropagation(); followUpAccount.set(account)" class="text-sm text-blue-600 font-medium hover:underline">Follow-up</button>
                       }
                     </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="7" class="p-12 text-center text-gray-500">Nenhuma conta encontrada.</td></tr>
+                  <tr><td colspan="8" class="p-12 text-center text-gray-500">Nenhuma conta encontrada.</td></tr>
                 }
               </tbody>
             </table>
@@ -176,12 +205,15 @@ export class AdminSubscribersComponent implements OnInit {
   readonly stateClasses = ACCOUNT_STATE_CLASSES;
   readonly states = Object.keys(ACCOUNT_STATE_LABELS) as AdminAccountState[];
   readonly displayName = accountDisplayName;
+  readonly lastActivity = accountLastActivity;
+  readonly canFollowUp = canFollowUp;
   readonly columns: { id: SortColumn; label: string }[] = [
     { id: 'subscriber_code', label: 'ID' },
     { id: 'name', label: 'Conta' },
     { id: 'email', label: 'Dono' },
     { id: 'state', label: 'Estado' },
     { id: 'companies', label: 'Contribuintes' },
+    { id: 'last_activity', label: 'Última utilização' },
     { id: 'created_at', label: 'Criada em' }
   ];
 
@@ -193,6 +225,9 @@ export class AdminSubscribersComponent implements OnInit {
   searchTerm = signal('');
   stateFilter = signal<'all' | AdminAccountState>('all');
   planFilter = signal('all');
+  expiryFilter = signal<'all' | PlanState>('all');
+  usageFilter = signal<'all' | '7' | '15' | '30' | 'never'>('all');
+  followUpAccount = signal<AdminAccount | null>(null);
   provinceFilter = signal('all');
   posFilter = signal<'all' | 'with' | 'without'>('all');
   /** Empresas com Ponto de Venda activo (admin_pos_overview). */
@@ -221,13 +256,26 @@ export class AdminSubscribersComponent implements OnInit {
     const term = this.searchTerm().trim().toLowerCase();
     const state = this.stateFilter();
     const plan = this.planFilter();
+    const expiry = this.expiryFilter();
+    const usage = this.usageFilter();
+    const idleSince = Date.now() - Number(usage) * 24 * 60 * 60 * 1000;
     const province = this.provinceFilter();
     const pos = this.posFilter();
     const withPos = this.posCompanies();
 
     const list = this.accounts().filter(a => {
       if (state !== 'all' && a.state !== state) return false;
-      if (plan !== 'all' && !a.companies.some(c => c.plan === plan)) return false;
+      // O plano e a validade têm de ser do mesmo contribuinte.
+      const withPlan = plan === 'all' ? a.companies : a.companies.filter(c => c.plan === plan);
+      if (plan !== 'all' && withPlan.length === 0) return false;
+      if (expiry !== 'all') {
+        // "Não expirado" = nenhum contribuinte com o plano expirado.
+        if (withPlan.length === 0 || withPlan.some(c => planState(c) === 'expired') !== (expiry === 'expired')) return false;
+      }
+      if (usage !== 'all') {
+        const last = accountLastActivity(a);
+        if (usage === 'never' ? !!last : !last || new Date(last).getTime() > idleSince) return false;
+      }
       if (province !== 'all' && !a.companies.some(c => c.province === province)) return false;
       if (pos !== 'all' && a.companies.some(c => withPos.has(c.id)) !== (pos === 'with')) return false;
       if (!term) return true;
@@ -242,6 +290,7 @@ export class AdminSubscribersComponent implements OnInit {
       switch (column) {
         case 'name': return accountDisplayName(a).toLowerCase();
         case 'companies': return a.companies.length;
+        case 'last_activity': return accountLastActivity(a) ?? '';
         case 'state': return ACCOUNT_STATE_LABELS[a.state];
         default: return (a[column] ?? '').toLowerCase();
       }
@@ -321,6 +370,11 @@ export class AdminSubscribersComponent implements OnInit {
     this.resendingId.set(null);
   }
 
+  onFollowUpClosed(sent: boolean) {
+    this.followUpAccount.set(null);
+    if (sent) this.load();
+  }
+
   openCreate() {
     this.newName.set('');
     this.newEmail.set('');
@@ -364,12 +418,14 @@ export class AdminSubscribersComponent implements OnInit {
       const text = String(value ?? '');
       return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
     };
-    const headers = ['ID Conta', 'Conta', 'Endereço', 'Dono', 'E-mail', 'Telefone', 'Estado', 'Criada em',
-      'ID Contribuinte', 'Contribuinte', 'NUIT', 'Província', 'Plano', 'Data Limite Plano'];
+    const headers = ['ID Conta', 'Conta', 'Endereço', 'Dono', 'E-mail', 'Telefone', 'Estado', 'Criada em', 'Última utilização', 'Último follow-up',
+      'ID Contribuinte', 'Contribuinte', 'NUIT', 'Província', 'Plano', 'Data Limite Plano', 'Validade'];
     const rows = accounts.flatMap(a => {
-      const base = [a.subscriber_code, accountDisplayName(a), a.slug, a.owner_name, a.email, a.phone, ACCOUNT_STATE_LABELS[a.state], date(a.created_at)];
-      if (a.companies.length === 0) return [[...base, '', '', '', '', '', '']];
-      return a.companies.map(c => [...base, c.company_code, c.name, c.nuit, c.province, c.plan, date(c.plan_expiry)]);
+      const base = [a.subscriber_code, accountDisplayName(a), a.slug, a.owner_name, a.email, a.phone, ACCOUNT_STATE_LABELS[a.state], date(a.created_at),
+        date(accountLastActivity(a)), date(a.last_follow_up_at)];
+      if (a.companies.length === 0) return [[...base, '', '', '', '', '', '', '']];
+      return a.companies.map(c => [...base, c.company_code, c.name, c.nuit, c.province, c.plan, date(c.plan_expiry),
+        planState(c) === 'expired' ? 'Expirado' : 'Não expirado']);
     });
 
     const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(cell).join(';')).join('\n');
