@@ -114,7 +114,8 @@ import { saveFile } from '../../core/utils/file-save';
           <app-pagination
             [totalItems]="totalLogsCount()"
             [pageSizeOptions]="[10, 20, 50]"
-            [defaultPageSize]="10"
+            [defaultPageSize]="pageSize()"
+            [currentPage]="currentPage()"
             (pageChange)="onPageChange($event)">
           </app-pagination>
         </div>

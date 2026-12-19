@@ -125,13 +125,11 @@ export class PaginationComponent implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['currentPage']) {
-      this.currentPage = changes['currentPage'].currentValue;
+    // Também na criação: o paginador pode ser recriado (ex.: após um carregamento) já fora da página 1.
+    if (changes['defaultPageSize']) {
+      this.currentPageSize = this.defaultPageSize;
     }
-    if (changes['totalItems'] || changes['defaultPageSize']) {
-      if (changes['defaultPageSize'] && !changes['defaultPageSize'].firstChange) {
-        this.currentPageSize = changes['defaultPageSize'].currentValue;
-      }
+    if (changes['currentPage'] || changes['totalItems'] || changes['defaultPageSize']) {
       this.recalculate();
     }
   }
